@@ -21,7 +21,7 @@ jobs:
       - name: Set up Node.js version
         uses: actions/setup-node@v3
         with:
-          node-version: '24.x'
+          node-version: '22.x'
 
       - name: npm install, build, and test
         run: |
@@ -51,9 +51,9 @@ jobs:
       - name: Login to Azure
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_B5FF0ADB0CE6430C89FD335011A72C88 }}
-          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_2F0B72AF728F41C78B75303971232FC2 }}
-          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_B7A01E8A336C40DCA0A586C3667619FA }}
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_6B572E0CDCD14F6AA57B47B962F057E6 }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_7FAA216BB5324B0B968EE6E116DE6F71 }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_9C46B464E5A14E7D902908192B42CBC1 }}
 
       - name: 'Deploy to Azure Web App'
         id: deploy-to-webapp
