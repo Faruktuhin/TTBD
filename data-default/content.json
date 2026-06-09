@@ -1,0 +1,538 @@
+{
+  "activeTheme": "tech",
+  "activeLanguage": "en",
+  "languages": [
+    {
+      "code": "en",
+      "name": "English"
+    },
+    {
+      "code": "bn",
+      "name": "বাংলা"
+    }
+  ],
+  "themeSettings": {
+    "corporate": {
+      "colors": {
+        "primary": "#0F172A",
+        "secondary": "#1E293B",
+        "accent": "#C5A880",
+        "text": "#334155",
+        "background": "#F8FAFC",
+        "cardBg": "#FFFFFF",
+        "border": "#E2E8F0"
+      },
+      "typography": {
+        "headingFont": "'Playfair Display', serif",
+        "bodyFont": "'Inter', sans-serif"
+      },
+      "ui": {
+        "borderRadius": "4px",
+        "borderWeight": "1px",
+        "shadow": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)"
+      }
+    },
+    "minimalist": {
+      "colors": {
+        "primary": "#111111",
+        "secondary": "#444444",
+        "accent": "#000000",
+        "text": "#222222",
+        "background": "#FFFFFF",
+        "cardBg": "#FFFFFF",
+        "border": "#E5E5E5"
+      },
+      "typography": {
+        "headingFont": "'Space Grotesk', sans-serif",
+        "bodyFont": "'Space Grotesk', sans-serif"
+      },
+      "ui": {
+        "borderRadius": "0px",
+        "borderWeight": "1px",
+        "shadow": "none"
+      }
+    },
+    "tech": {
+      "colors": {
+        "primary": "#0b0f19",
+        "secondary": "#1e1b4b",
+        "accent": "#00f2fe",
+        "text": "#94a3b8",
+        "background": "#030712",
+        "cardBg": "#111827",
+        "border": "#111827"
+      },
+      "typography": {
+        "headingFont": "'Outfit', sans-serif",
+        "bodyFont": "'Sora', sans-serif"
+      },
+      "ui": {
+        "borderRadius": "12px",
+        "borderWeight": "1px",
+        "shadow": "0 0 15px rgba(0, 242, 254, 0.15)"
+      }
+    }
+  },
+  "interactivity": {
+    "scrollAnimations": true,
+    "parallaxEnabled": true,
+    "microInteractions": true
+  },
+  "layout": {
+    "sectionsOrder": [
+      "hero",
+      "services",
+      "about",
+      "portfolio",
+      "buyers",
+      "contact"
+    ],
+    "sectionsPadding": {
+      "hero": {
+        "top": "4",
+        "bottom": "4"
+      },
+      "services": {
+        "top": "3.5",
+        "bottom": "4"
+      },
+      "about": {
+        "top": "3.5",
+        "bottom": "3.5"
+      },
+      "portfolio": {
+        "top": "3.5",
+        "bottom": "3.5"
+      },
+      "buyers": {
+        "top": "4",
+        "bottom": "4"
+      },
+      "contact": {
+        "top": "3.5",
+        "bottom": "3"
+      }
+    }
+  },
+  "seo": {
+    "metaTitle": "Toga Tex BD | Premium Apparel Sourcing & Manufacturing Bangladesh",
+    "metaDescription": "Toga Tex BD is a leading garments buying house and apparel exporting entity in Bangladesh, offering high-quality sourcing, design development, and compliance-driven production.",
+    "metaKeywords": "togatexbd, garments buying house, apparel sourcing bangladesh, clothing manufacturers dhaka, textile buying agent",
+    "gaId": "UA-MOCK-123456"
+  },
+  "content": {
+    "en": {
+      "header": {
+        "siteName": "Toga Tex BD",
+        "logoType": "image",
+        "logoImg": "/uploads/file-1780594226814-134419438.png",
+        "logoHeight": "70",
+        "logoText": "Toga Tex Custom Logo",
+        "navHome": "Home Custom",
+        "navHomeLink": "#hero",
+        "navServices": "Services",
+        "navServicesLink": "#services",
+        "navAbout": "About",
+        "navAboutLink": "#about",
+        "navPortfolio": "Portfolio",
+        "navPortfolioLink": "#portfolio",
+        "navContact": "Contact Us",
+        "navContactLink": "#contact",
+        "navAdmin": "Admin Panel"
+      },
+      "hero": {
+        "headline": "Your apparel, our Assurance - Sourcing & Exporting Quality Garments Globally",
+        "subtext": "We connect world-class clothing brands with top-tier, fully compliant apparel manufacturers in Bangladesh. Delivering quality, value, and on-time shipment.",
+        "ctaText": "Explore Sourcing Solutions",
+        "ctaLink": "#contact",
+        "backgroundType": "image",
+        "backgroundSrc": "/uploads/port_knit.jpg",
+        "backgroundImages": [
+          "/uploads/port_knit.jpg",
+          "/uploads/port_denim.jpg"
+        ],
+        "backgroundOverlay": 0.5
+      },
+      "servicesSection": {
+        "title": "Our Sourcing Expertise",
+        "subtitle": "Comprehensive end-to-end apparel production and supply chain services"
+      },
+      "services": [
+        {
+          "id": "s1",
+          "title": "Design & Product Development",
+          "description": "Sourcing raw fabrics, trims, and executing sample developments accurately from sketch or tech pack files.",
+          "icon": "layers"
+        },
+        {
+          "id": "s2",
+          "title": "Compliance & Factory Sourcing",
+          "description": "Evaluating and selecting certified factories meeting BSCI, OEKO-TEX, and WRAP standards for production.",
+          "icon": "shield"
+        },
+        {
+          "id": "s3",
+          "title": "Quality Inspection & QA",
+          "description": "On-site quality audits during all stages (cutting, sewing, packing) to ensure flawless craftsmanship.",
+          "icon": "check-circle"
+        },
+        {
+          "id": "s4",
+          "title": "Logistics & Shipping Support",
+          "description": "Coordinating freight forwarding, booking containers, and streamlining custom documentations.",
+          "icon": "truck"
+        }
+      ],
+      "aboutSection": {
+        "title": "About Toga Tex BD",
+        "subtitle": "Your trusted garments buying partner in Bangladesh",
+        "storyTitle": "Fostering Sourcing Excellence",
+        "storyContent": "Established as a premier apparel sourcing agency, Toga Tex BD bridges global fashion retailers with the production powerhouses of Bangladesh. We handle everything from the initial sampling stage to final dispatch, assuring the highest levels of quality, environmental sustainability, and ethical workplace compliance.",
+        "aboutImage": "/uploads/about_hero.jpg",
+        "statsTitle": "Why Choose Us"
+      },
+      "stats": [
+        {
+          "id": "st1",
+          "value": "20+",
+          "label": "Years Experience"
+        },
+        {
+          "id": "st2",
+          "label": "Partner Factories",
+          "value": "40+"
+        },
+        {
+          "id": "st3",
+          "label": "Units Shipped / Year",
+          "value": "10M+"
+        },
+        {
+          "id": "st4",
+          "label": "Quality Audit Rate",
+          "value": "100%"
+        }
+      ],
+      "teamSection": {
+        "title": "Our Leadership Team",
+        "subtitle": "Industry experts driving textile sourcing innovation"
+      },
+      "team": [
+        {
+          "id": "t1",
+          "name": "M. A. Rahman",
+          "role": "Founder & Managing Director",
+          "image": "/uploads/team_md.jpg",
+          "linkedin": "https://linkedin.com",
+          "email": "md@togatexbd.com"
+        },
+        {
+          "id": "t2",
+          "name": "S. K. Chowdhury",
+          "role": "Director of Quality Control",
+          "image": "/uploads/team_qc.jpg",
+          "linkedin": "https://linkedin.com",
+          "email": "qc@togatexbd.com"
+        }
+      ],
+      "portfolioSection": {
+        "title": "Product Gallery",
+        "subtitle": "Discover our diverse manufacturing capabilities across major product divisions"
+      },
+      "portfolioCategories": [
+        "All",
+        "Knitwear",
+        "Woven",
+        "Denim",
+        "Sweater"
+      ],
+      "portfolio": [
+        {
+          "id": "p1",
+          "title": "Premium Organic Cotton Polo",
+          "category": "Knitwear",
+          "image": "/uploads/port_knit.jpg",
+          "description": "100% organic combed cotton polo shirt with customized embroidery and piqué stitch.",
+          "link": "#"
+        },
+        {
+          "id": "p2",
+          "title": "Classic Denim Jacket",
+          "category": "Denim",
+          "image": "/uploads/port_denim.jpg",
+          "description": "Heavyweight indigo denim with heavy enzyme wash, 3D whisker details, and custom hardware.",
+          "link": "#"
+        },
+        {
+          "id": "p3",
+          "title": "Casual Linen Button-Down",
+          "category": "Woven",
+          "image": "/uploads/port_woven.jpg",
+          "description": "Breathable high-grade linen blend shirt in regular fit, perfect for summer collections.",
+          "link": "#"
+        },
+        {
+          "id": "p4",
+          "title": "Chunky Cable Knit Cardigan",
+          "category": "Sweater",
+          "image": "/uploads/port_sweater.jpg",
+          "description": "12-gauge acrylic-wool blend heavy cable knit cardigan with faux-horn buttons.",
+          "link": "#"
+        }
+      ],
+      "buyersSection": {
+        "title": "Global Apparel Partners",
+        "subtitle": "Trusted by leading retail brands"
+      },
+      "buyers": [
+        {
+          "id": "b1",
+          "name": "H&M",
+          "image": "/uploads/port_knit.jpg"
+        },
+        {
+          "id": "b2",
+          "name": "Zara",
+          "image": "/uploads/port_denim.jpg"
+        },
+        {
+          "id": "b3",
+          "name": "Levi's",
+          "image": "/uploads/port_woven.jpg"
+        },
+        {
+          "id": "b4",
+          "name": "Target",
+          "image": "/uploads/port_sweater.jpg"
+        },
+        {
+          "id": "b_1780561864817",
+          "name": "Mock Brand X",
+          "image": "/uploads/port_knit.jpg"
+        }
+      ],
+      "contactSection": {
+        "title": "Get In Touch",
+        "subtitle": "Let's collaborate on your next apparel sourcing program",
+        "addressText": "Registered Office",
+        "addressDetail": "House # 2, Road # 18, Sector # 10, Uttara Model Town, Dhaka-1230, Bangladesh",
+        "phoneText": "Call Us",
+        "phoneDetail": "+880 1755592930",
+        "emailText": "Email Us",
+        "emailDetail": "tuhin@togatexbd.com",
+        "formTitle": "Send Message",
+        "formName": "Full Name",
+        "formEmail": "Email Address",
+        "formSubject": "Subject",
+        "formMessage": "Message Details",
+        "formSubmit": "Submit Inquiry"
+      },
+      "footer": {
+        "rights": "All Rights Reserved.",
+        "adminLinkText": "Manage Content"
+      }
+    },
+    "bn": {
+      "header": {
+        "siteName": "টোগা টেক্স বিডি",
+        "logoType": "text",
+        "logoImg": "",
+        "logoHeight": "45",
+        "logoText": "টোগা টেক্স বিডি",
+        "navHome": "হোম",
+        "navHomeLink": "#hero",
+        "navServices": "সেবাসমূহ",
+        "navServicesLink": "#services",
+        "navAbout": "আমাদের সম্পর্কে",
+        "navAboutLink": "#about",
+        "navPortfolio": "পোর্টফোলিও",
+        "navPortfolioLink": "#portfolio",
+        "navContact": "যোগাযোগ",
+        "navContactLink": "#contact",
+        "navAdmin": "অ্যাডমিন প্যানেল"
+      },
+      "hero": {
+        "headline": "বিশ্বব্যাপী মানসম্মত পোশাক সোর্সিং ও রপ্তানি",
+        "subtext": "আমরা বাংলাদেশের শীর্ষস্থানীয় এবং কমপ্লায়েন্ট পোশাক প্রস্তুতকারকদের সাথে বিশ্বমানের ফ্যাশন ব্র্যান্ডগুলিকে সংযুক্ত করি। মানসম্মত পণ্য এবং সঠিক সময়ে শিপমেন্ট নিশ্চিত করাই আমাদের লক্ষ্য।",
+        "ctaText": "সোর্সিং সেবাসমূহ দেখুন",
+        "ctaLink": "#contact",
+        "backgroundType": "gradient",
+        "backgroundSrc": "",
+        "backgroundOverlay": 0.5
+      },
+      "servicesSection": {
+        "title": "আমাদের সোর্সিং দক্ষতা",
+        "subtitle": "পোশাক উৎপাদন এবং সাপ্লাই চেইনের জন্য সমন্বিত সেবাসমূহ"
+      },
+      "services": [
+        {
+          "id": "s1",
+          "title": "ডিজাইন ও পণ্য উন্নয়ন",
+          "description": "গ্রাহকদের চাহিদা অনুযায়ী নতুন ফেব্রিকস সোর্সিং ও নিখুঁতভাবে স্যাম্পল তৈরি করা।",
+          "icon": "layers"
+        },
+        {
+          "id": "s2",
+          "title": "কমপ্লায়েন্স ও ফ্যাক্টরি সোর্সিং",
+          "description": "BSCI, OEKO-TEX এবং WRAP সার্টিফাইড কারখানা যাচাই করে উৎপাদন কার্যক্রম পরিচালনা।",
+          "icon": "shield"
+        },
+        {
+          "id": "s3",
+          "title": "কোয়ালিটি ইন্স্পেকশন ও QA",
+          "description": "কাটিং থেকে শুরু করে প্যাকিং পর্যন্ত প্রতিটি ধাপে অভিজ্ঞ QC দ্বারা গুণগত মান যাচাই।",
+          "icon": "check-circle"
+        },
+        {
+          "id": "s4",
+          "title": "লজিস্টিকস ও শিপিং সহায়তা",
+          "description": "ফ্রেইট ফরওয়ার্ডিং, কনটেইনার বুকিং ও কাস্টমস সংক্রান্ত জটিল কাগজপত্র সমন্বয় করা।",
+          "icon": "truck"
+        }
+      ],
+      "aboutSection": {
+        "title": "টোগা টেক্স বিডি সম্পর্কে",
+        "subtitle": "বাংলাদেশে আপনার নির্ভরযোগ্য তৈরি পোশাক সোর্সিং পার্টনার",
+        "storyTitle": "সোর্সিং সেবায় শ্রেষ্ঠত্ব অর্জন",
+        "storyContent": "টোগা টেক্স বিডি একটি বিশ্বস্ত পোশাক সোর্সিং সংস্থা হিসেবে বাংলাদেশে পোশাক খাতের উৎপাদন ক্ষমতার সাথে বৈশ্বিক ব্র্যান্ডগুলির সেতুবন্ধন রচনা করে আসছে। স্যাম্পলিং থেকে শুরু করে চূড়ান্ত শিপমেন্ট পর্যন্ত সব কাজ আমরা দক্ষতার সাথে করি।",
+        "aboutImage": "/uploads/about_hero.jpg",
+        "statsTitle": "কেন আমাদের বেছে নেবেন"
+      },
+      "stats": [
+        {
+          "id": "st1",
+          "label": "বছরের অভিজ্ঞতা",
+          "value": "১৫+"
+        },
+        {
+          "id": "st2",
+          "label": "সহযোগী কারখানা",
+          "value": "৪০+"
+        },
+        {
+          "id": "st3",
+          "label": "শিপমেন্ট/বাৎসরিক",
+          "value": "১০ মিলিয়ন+"
+        },
+        {
+          "id": "st4",
+          "label": "কোয়ালিটি অডিট রেট",
+          "value": "১০০%"
+        }
+      ],
+      "teamSection": {
+        "title": "আমাদের নেতৃত্ব",
+        "subtitle": "গার্মেন্টস সোর্সিং খাতে অভিজ্ঞ পেশাদার দল"
+      },
+      "team": [
+        {
+          "id": "t1",
+          "name": "এম. এ. রহমান",
+          "role": "প্রতিষ্ঠাতা ও ব্যবস্থাপনা পরিচালক",
+          "image": "/uploads/team_md.jpg",
+          "linkedin": "https://linkedin.com",
+          "email": "md@togatexbd.com"
+        },
+        {
+          "id": "t2",
+          "name": "এস. কে. চৌধুরী",
+          "role": "কোয়ালিটি কন্ট্রোল ডিরেক্টর",
+          "image": "/uploads/team_qc.jpg",
+          "linkedin": "https://linkedin.com",
+          "email": "qc@togatexbd.com"
+        }
+      ],
+      "portfolioSection": {
+        "title": "পণ্য গ্যালারি",
+        "subtitle": "আমাদের উৎপাদিত বৈচিত্র্যময় পোশাকের সংগ্রহশালা দেখুন"
+      },
+      "portfolioCategories": [
+        "সব",
+        "নিটওয়্যার",
+        "ওভেন",
+        "ডেনিম",
+        "সোয়েটার"
+      ],
+      "portfolio": [
+        {
+          "id": "p1",
+          "title": "প্রিমিয়াম অর্গানিক কটন পোলো",
+          "category": "নিটওয়্যার",
+          "image": "/uploads/port_knit.jpg",
+          "description": "কাস্টমাইজড এমব্রয়ডারি সহ ১০০% অর্গানিক কটন পোলো শার্ট।",
+          "link": "#"
+        },
+        {
+          "id": "p2",
+          "title": "ক্লাসিক ডেনিম জ্যাকেট",
+          "category": "ডেনিম",
+          "image": "/uploads/port_denim.jpg",
+          "description": "এনজাইম ওয়াশ এবং থ্রি-ডি হুইস্কার সহ স্টাইলিশ ডেনিম জ্যাকেট।",
+          "link": "#"
+        },
+        {
+          "id": "p3",
+          "title": "ক্যাজুয়াল লিনেন শার্ট",
+          "category": "ওভেন",
+          "image": "/uploads/port_woven.jpg",
+          "description": "আরামদায়ক ও উন্নতমানের সুতি লিনেন ফেব্রিক দিয়ে তৈরি গরমের উপযোগী ক্যাজুয়াল শার্ট।",
+          "link": "#"
+        },
+        {
+          "id": "p4",
+          "title": "ক্যাবল নিট কার্ডিগান",
+          "category": "সোয়েটার",
+          "image": "/uploads/port_sweater.jpg",
+          "description": "আরামদায়ক এক্রিলিক ও উল মিশ্রিত মোটা সুতার তৈরি স্টাইলিশ শীতের সোয়েটার।",
+          "link": "#"
+        }
+      ],
+      "buyersSection": {
+        "title": "আমাদের বিশ্বস্ত সহযোগী ব্র্যান্ডসমূহ",
+        "subtitle": "বিশ্বের শীর্ষস্থানীয় ব্র্যান্ড ও পোশাক খুচরা বিক্রেতাদের সাথে আমাদের পথচলা"
+      },
+      "buyers": [
+        {
+          "id": "b1",
+          "name": "H&M",
+          "image": "/uploads/port_knit.jpg"
+        },
+        {
+          "id": "b2",
+          "name": "Zara",
+          "image": "/uploads/port_denim.jpg"
+        },
+        {
+          "id": "b3",
+          "name": "Levi's",
+          "image": "/uploads/port_woven.jpg"
+        },
+        {
+          "id": "b4",
+          "name": "Target",
+          "image": "/uploads/port_sweater.jpg"
+        }
+      ],
+      "contactSection": {
+        "title": "যোগাযোগ করুন",
+        "subtitle": "আপনার পোশাক সোর্সিং প্রজেক্ট নিয়ে আমাদের সাথে কথা বলুন",
+        "addressText": "প্রধান কার্যালয়",
+        "addressDetail": "বাসা # ৪৭, রোড # ০২, সেক্টর # ১৩, উত্তরা মডেল টাউন, ঢাকা-১২৩০, বাংলাদেশ",
+        "phoneText": "কল করুন",
+        "phoneDetail": "+৮৮০ ১৭৫৫৫৯২৯৩০",
+        "emailText": "ইমেইল করুন",
+        "emailDetail": "info@togatexbd.com",
+        "formTitle": "বার্তা পাঠান",
+        "formName": "নাম",
+        "formEmail": "ইমেইল",
+        "formSubject": "বিষয়",
+        "formMessage": "বার্তা",
+        "formSubmit": "সাবমিট করুন"
+      },
+      "footer": {
+        "rights": "সর্বস্বত্ব সংরক্ষিত।",
+        "adminLinkText": "কনটেন্ট পরিচালনা"
+      }
+    }
+  }
+}

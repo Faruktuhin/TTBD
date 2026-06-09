@@ -1,0 +1,1454 @@
+let cmsData = null;
+let submissionsData = [];
+let activeTheme = 'corporate';
+let trafficChart = null;
+let categoriesChart = null;
+let heroBackgroundImages = [];
+
+// Secure fetch wrapper that includes Bearer token and handles auth errors
+async function secureFetch(url, options = {}) {
+  const token = localStorage.getItem('togatex_admin_token');
+  if (!options.headers) {
+    options.headers = {};
+  }
+  if (token) {
+    options.headers['Authorization'] = `Bearer ${token}`;
+  }
+  
+  const response = await fetch(url, options);
+  if (response.status === 401) {
+    localStorage.removeItem('togatex_admin_token');
+    document.getElementById('admin-login-overlay').style.display = 'flex';
+    document.getElementById('admin-main-layout').style.display = 'none';
+    const errorMsg = document.getElementById('login-error-msg');
+    if (errorMsg) {
+      errorMsg.style.display = 'block';
+      errorMsg.innerText = 'Your session has expired. Please log in again.';
+    }
+    throw new Error('Session expired');
+  }
+  return response;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  checkSession();
+  setupLoginHandler();
+});
+
+// Auth Session Check
+function checkSession() {
+  const token = localStorage.getItem('togatex_admin_token');
+  if (token) {
+    document.getElementById('admin-login-overlay').style.display = 'none';
+    document.getElementById('admin-main-layout').style.display = 'flex';
+    bootstrapDashboard();
+  } else {
+    document.getElementById('admin-login-overlay').style.display = 'flex';
+    document.getElementById('admin-main-layout').style.display = 'none';
+  }
+}
+
+// Perform authenticate request
+function setupLoginHandler() {
+  const loginForm = document.getElementById('admin-login-form');
+  const errorMsg = document.getElementById('login-error-msg');
+  
+  loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('login-username').value;
+    const password = document.getElementById('login-password').value;
+    
+    try {
+      const response = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      
+      const data = await response.json();
+      if (response.ok && data.success) {
+        localStorage.setItem('togatex_admin_token', data.token);
+        errorMsg.style.display = 'none';
+        checkSession();
+      } else {
+        throw new Error(data.message || 'Invalid credentials');
+      }
+    } catch (err) {
+      errorMsg.style.display = 'block';
+      errorMsg.innerText = err.message;
+    }
+  });
+
+  // Logout handler
+  document.getElementById('btn-admin-logout').addEventListener('click', () => {
+    localStorage.removeItem('togatex_admin_token');
+    checkSession();
+  });
+}
+
+// Bootstrap dashboard panels and data
+async function bootstrapDashboard() {
+  try {
+    // 1. Fetch CMS content
+    const contentRes = await secureFetch('/api/content');
+    if (!contentRes.ok) throw new Error('Could not fetch CMS configuration');
+    cmsData = await contentRes.json();
+
+    // 2. Fetch submissions
+    await fetchSubmissions();
+
+    // 3. Setup tabs switching
+    setupTabs();
+
+    // 4. Load Visual Form Data
+    populateThemeTab();
+    populateHeroAboutTab();
+    populateServicesTab();
+    populatePortfolioTab();
+    populateContactTab();
+    populateSEOTab();
+    populateNavbarTab();
+    populateLayoutTab();
+    populateBuyersTab();
+
+    // 5. Draw Charts
+    renderAnalyticsCharts();
+
+    // 6. Setup general click handlers
+    document.getElementById('btn-save-all-cms').addEventListener('click', saveAllCMSChanges);
+    document.getElementById('btn-add-buyer').onclick = () => openBuyerModal();
+
+    // Setup logo type change listener
+    const logoTypeSelect = document.getElementById('logo-type');
+    if (logoTypeSelect && !logoTypeSelect.dataset.listenerAttached) {
+      logoTypeSelect.addEventListener('change', (e) => {
+        toggleLogoInputs(e.target.value);
+      });
+      logoTypeSelect.dataset.listenerAttached = 'true';
+    }
+
+    // 7. Setup file uploaders
+    setupUploadZone('hero-bg-dropzone', 'hero-bg-file', 'hero-bg-src', 'hero-bg-preview-wrap', 'hero-bg-preview-img', 'hero-bg-preview-url');
+    setupUploadZone('about-img-dropzone', 'about-img-file', null, 'about-img-preview-wrap', 'about-img-preview-img', 'about-img-preview-url');
+    setupUploadZone('portfolio-upload-dropzone', 'portfolio-modal-file', 'portfolio-modal-url', 'portfolio-modal-preview-wrap', 'portfolio-modal-preview-img', 'portfolio-modal-preview-url');
+    setupUploadZone('team-upload-dropzone', 'team-modal-file', 'team-modal-img', 'team-modal-preview-wrap', 'team-modal-preview-img', 'team-modal-preview-url');
+    setupUploadZone('logo-img-dropzone', 'logo-img-file', 'logo-image-url', 'logo-img-preview-wrap', 'logo-img-preview-img', 'logo-img-preview-url');
+    setupUploadZone('buyer-upload-dropzone', 'buyer-modal-file', 'buyer-modal-url', 'buyer-modal-preview-wrap', 'buyer-modal-preview-img', 'buyer-modal-preview-url');
+
+  } catch (err) {
+    console.error('Bootstrap error:', err);
+    showToast('Failed to bootstrap admin control panels.', true);
+  }
+}
+
+// Tab navigation routing
+function setupTabs() {
+  const menuItems = document.querySelectorAll('.admin-menu-list li');
+  const panels = document.querySelectorAll('.admin-panel');
+  const titleHeader = document.getElementById('admin-current-view-title');
+
+  menuItems.forEach(item => {
+    item.addEventListener('click', () => {
+      const tabId = item.getAttribute('data-tab');
+      
+      menuItems.forEach(m => m.classList.remove('active'));
+      panels.forEach(p => p.classList.remove('active'));
+      
+      item.classList.add('active');
+      document.getElementById(`panel-${tabId}`).classList.add('active');
+      titleHeader.innerText = item.querySelector('button').innerText.trim();
+    });
+  });
+}
+
+// Save Full Configuration back to server database
+async function saveAllCMSChanges() {
+  try {
+    // Collect settings from Theme tab
+    const activeThemeCard = document.querySelector('.theme-card-option.selected');
+    if (activeThemeCard) {
+      cmsData.activeTheme = activeThemeCard.getAttribute('data-theme');
+    }
+    cmsData.interactivity.scrollAnimations = document.getElementById('theme-scroll-anim').value === 'true';
+    cmsData.interactivity.parallaxEnabled = document.getElementById('theme-parallax').value === 'true';
+
+    // Collect custom values for selected theme
+    if (currentCustomizingTheme && cmsData.themeSettings[currentCustomizingTheme]) {
+      const settings = cmsData.themeSettings[currentCustomizingTheme];
+      settings.colors.primary = document.getElementById('theme-color-primary').value;
+      settings.colors.secondary = document.getElementById('theme-color-secondary').value;
+      settings.colors.accent = document.getElementById('theme-color-accent').value;
+      settings.colors.text = document.getElementById('theme-color-text').value;
+      settings.colors.background = document.getElementById('theme-color-bg').value;
+      settings.colors.cardBg = document.getElementById('theme-color-cardbg').value;
+      settings.colors.border = document.getElementById('theme-color-border').value;
+      
+      settings.typography.headingFont = document.getElementById('theme-font-heading').value;
+      settings.typography.bodyFont = document.getElementById('theme-font-body').value;
+      
+      settings.ui.borderRadius = document.getElementById('theme-border-radius').value;
+      settings.ui.borderWeight = document.getElementById('theme-border-weight').value;
+    }
+
+    // Collect settings from Hero Section
+    // Since default structure is bilingual, we save edits to the CURRENT active language content block
+    const curLang = cmsData.activeLanguage || 'en';
+    const langBlock = cmsData.content[curLang];
+
+    langBlock.hero.headline = document.getElementById('hero-edit-headline').value;
+    langBlock.hero.subtext = document.getElementById('hero-edit-subtext').value;
+    langBlock.hero.ctaText = document.getElementById('hero-edit-cta-text').value;
+    langBlock.hero.ctaLink = document.getElementById('hero-edit-cta-link').value;
+    langBlock.hero.backgroundType = document.getElementById('hero-bg-type').value;
+    langBlock.hero.backgroundImages = heroBackgroundImages;
+    langBlock.hero.backgroundSrc = heroBackgroundImages[0] || '';
+
+    // Collect settings from About Section
+    langBlock.aboutSection.title = document.getElementById('about-edit-title').value;
+    langBlock.aboutSection.subtitle = document.getElementById('about-edit-subtitle').value;
+    langBlock.aboutSection.storyTitle = document.getElementById('about-edit-story-title').value;
+    langBlock.aboutSection.storyContent = document.getElementById('about-edit-story-content').value;
+    
+    const previewAboutImg = document.getElementById('about-img-preview-url').innerText;
+    if (previewAboutImg) {
+      langBlock.aboutSection.aboutImage = previewAboutImg;
+    }
+
+    // Stats are managed staging-side via CRUD operations, no scraping needed
+
+    // Collect Contact Info
+    langBlock.contactSection.phoneDetail = document.getElementById('contact-edit-phone').value;
+    langBlock.contactSection.emailDetail = document.getElementById('contact-edit-email').value;
+    langBlock.contactSection.addressDetail = document.getElementById('contact-edit-address').value;
+
+    // Collect settings from Navigation & Logo
+    langBlock.header.logoType = document.getElementById('logo-type').value;
+    langBlock.header.logoText = document.getElementById('logo-text-input').value;
+    langBlock.header.logoImg = document.getElementById('logo-image-url').value;
+    langBlock.header.logoHeight = document.getElementById('logo-height-input').value || '45';
+
+    langBlock.header.navHome = document.getElementById('nav-home-text').value;
+    langBlock.header.navHomeLink = document.getElementById('nav-home-link').value;
+
+    langBlock.header.navServices = document.getElementById('nav-services-text').value;
+    langBlock.header.navServicesLink = document.getElementById('nav-services-link').value;
+
+    langBlock.header.navAbout = document.getElementById('nav-about-text').value;
+    langBlock.header.navAboutLink = document.getElementById('nav-about-link').value;
+
+    langBlock.header.navPortfolio = document.getElementById('nav-portfolio-text').value;
+    langBlock.header.navPortfolioLink = document.getElementById('nav-portfolio-link').value;
+
+    langBlock.header.navContact = document.getElementById('nav-contact-text').value;
+    langBlock.header.navContactLink = document.getElementById('nav-contact-link').value;
+
+    langBlock.header.navAdmin = document.getElementById('nav-admin-text').value;
+
+    // Collect settings from Buyers & Partners
+    if (!langBlock.buyersSection) langBlock.buyersSection = {};
+    langBlock.buyersSection.title = document.getElementById('buyers-section-title-input').value;
+    langBlock.buyersSection.subtitle = document.getElementById('buyers-section-subtitle-input').value;
+
+    // Collect settings from Layout & Spacing
+    const layoutItems = document.querySelectorAll('.layout-section-item');
+    const sectionsOrder = [];
+    const sectionsPadding = {};
+    
+    layoutItems.forEach(item => {
+      const sectionId = item.getAttribute('data-section-id');
+      sectionsOrder.push(sectionId);
+      
+      const topVal = item.querySelector('.top-padding-slider').value;
+      const bottomVal = item.querySelector('.bottom-padding-slider').value;
+      
+      sectionsPadding[sectionId] = {
+        top: topVal,
+        bottom: bottomVal
+      };
+    });
+    
+    cmsData.layout = {
+      sectionsOrder: sectionsOrder,
+      sectionsPadding: sectionsPadding
+    };
+
+    // Collect SEO details
+    cmsData.seo.metaTitle = document.getElementById('seo-title-input').value;
+    cmsData.seo.metaDescription = document.getElementById('seo-desc-input').value;
+    cmsData.seo.metaKeywords = document.getElementById('seo-keywords-input').value;
+    cmsData.seo.gaId = document.getElementById('seo-analytics-input').value;
+
+    // Collect language toggles
+    cmsData.activeLanguage = document.getElementById('lang-active-select').value;
+    
+    // Enable/disable BN language
+    const bnIndex = cmsData.languages.findIndex(l => l.code === 'bn');
+    const isBnChecked = document.getElementById('lang-enable-bn').checked;
+    if (!isBnChecked && bnIndex > -1) {
+      cmsData.languages.splice(bnIndex, 1);
+    } else if (isBnChecked && bnIndex === -1) {
+      cmsData.languages.push({"code": "bn", "name": "বাংলা"});
+    }
+
+    // Post data to server
+    const response = await secureFetch('/api/content', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmsData)
+    });
+    
+    const data = await response.json();
+    if (response.ok && data.success) {
+      showToast('CMS Configurations saved successfully!');
+      // Re-bootstrap local items
+      bootstrapDashboard();
+    } else {
+      throw new Error(data.error || 'Failed to save');
+    }
+  } catch (err) {
+    console.error('Save error:', err);
+    showToast('Failed to save website configurations.', true);
+  }
+}
+
+// Check Submissions List from Database
+async function fetchSubmissions() {
+  const res = await secureFetch('/api/submissions');
+  if (res.ok) {
+    submissionsData = await res.json();
+    document.getElementById('analytics-submissions-count').innerText = submissionsData.length;
+    
+    // Badge counter on sidebar
+    const badge = document.getElementById('sub-badge');
+    if (submissionsData.length > 0) {
+      badge.innerText = submissionsData.length;
+      badge.style.display = 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+    
+    renderSubmissionsTable();
+  }
+}
+
+// Render submissions rows
+function renderSubmissionsTable() {
+  const tbody = document.getElementById('submissions-table-body');
+  tbody.innerHTML = '';
+  
+  if (submissionsData.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">No contact messages received yet.</td></tr>`;
+    return;
+  }
+  
+  submissionsData.forEach(sub => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${new Date(sub.timestamp).toLocaleString()}</td>
+      <td style="font-weight:600; color:#FFFFFF;">${escapeHTML(sub.name)}</td>
+      <td><a href="mailto:${sub.email}" style="color:#38BDF8;">${escapeHTML(sub.email)}</a></td>
+      <td style="color:#E2E8F0;">${escapeHTML(sub.subject)}</td>
+      <td style="max-width:300px; word-break:break-word; color:#94A3B8;">${escapeHTML(sub.message)}</td>
+      <td>
+        <button class="btn-delete-sub" onclick="deleteSubmission('${sub.id}')">Delete</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// Delete submission
+async function deleteSubmission(id) {
+  if (!confirm('Are you sure you want to delete this message?')) return;
+  try {
+    const res = await secureFetch(`/api/submissions/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      showToast('Submission deleted');
+      fetchSubmissions();
+    } else {
+      throw new Error(data.error);
+    }
+  } catch (err) {
+    showToast('Failed to delete submission.', true);
+  }
+}
+
+// ----------------- Populate Data Methods -----------------
+
+let currentCustomizingTheme = '';
+
+function populateThemeTab() {
+  const activeT = cmsData.activeTheme;
+  document.querySelectorAll('.theme-card-option').forEach(card => {
+    card.classList.remove('selected');
+    const themeName = card.getAttribute('data-theme');
+    if (themeName === activeT) {
+      card.classList.add('selected');
+    }
+    
+    card.onclick = () => {
+      document.querySelectorAll('.theme-card-option').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      loadThemeCustomizerSettings(themeName);
+    };
+  });
+
+  // Selects
+  document.getElementById('theme-scroll-anim').value = cmsData.interactivity.scrollAnimations.toString();
+  document.getElementById('theme-parallax').value = cmsData.interactivity.parallaxEnabled.toString();
+
+  // Load customizer settings for the current active theme
+  loadThemeCustomizerSettings(activeT);
+}
+
+function loadThemeCustomizerSettings(themeName) {
+  currentCustomizingTheme = themeName;
+  const customizerCard = document.getElementById('theme-customizer-card');
+  if (!customizerCard) return;
+  
+  customizerCard.style.display = 'block';
+  document.getElementById('customize-theme-name').innerText = themeName.toUpperCase();
+  
+  const settings = cmsData.themeSettings[themeName];
+  if (!settings) return;
+  
+  // Colors (ensure correct 7-character hex values)
+  document.getElementById('theme-color-primary').value = fixHexColor(settings.colors.primary);
+  document.getElementById('theme-color-secondary').value = fixHexColor(settings.colors.secondary);
+  document.getElementById('theme-color-accent').value = fixHexColor(settings.colors.accent);
+  document.getElementById('theme-color-text').value = fixHexColor(settings.colors.text);
+  document.getElementById('theme-color-bg').value = fixHexColor(settings.colors.background);
+  document.getElementById('theme-color-cardbg').value = fixHexColor(settings.colors.cardBg);
+  document.getElementById('theme-color-border').value = fixHexColor(settings.colors.border);
+  
+  // Fonts
+  document.getElementById('theme-font-heading').value = settings.typography.headingFont;
+  document.getElementById('theme-font-body').value = settings.typography.bodyFont;
+  
+  // UI Styles
+  document.getElementById('theme-border-radius').value = settings.ui.borderRadius;
+  document.getElementById('theme-border-weight').value = settings.ui.borderWeight;
+}
+
+// Helper to ensure colors match color picker standard (e.g. 3-digit hex or shorthand like 'rgba' is converted to #ffffff)
+function fixHexColor(colorStr) {
+  if (!colorStr) return '#000000';
+  if (colorStr.startsWith('#')) {
+    if (colorStr.length === 4) {
+      // #abc -> #aabbcc
+      return '#' + colorStr[1] + colorStr[1] + colorStr[2] + colorStr[2] + colorStr[3] + colorStr[3];
+    }
+    if (colorStr.length === 7) return colorStr;
+  }
+  // Convert rgba / text to fallback
+  if (colorStr.includes('rgba')) {
+    // extract digits if needed, or return default
+    return '#111827';
+  }
+  return '#ffffff';
+}
+
+function populateHeroAboutTab() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const langBlock = cmsData.content[curLang];
+
+  document.getElementById('hero-edit-headline').value = langBlock.hero.headline;
+  document.getElementById('hero-edit-subtext').value = langBlock.hero.subtext;
+  document.getElementById('hero-edit-cta-text').value = langBlock.hero.ctaText;
+  document.getElementById('hero-edit-cta-link').value = langBlock.hero.ctaLink;
+  document.getElementById('hero-bg-type').value = langBlock.hero.backgroundType || 'gradient';
+  document.getElementById('hero-bg-src').value = langBlock.hero.backgroundSrc || '';
+  
+  // Read array of background images or default to backgroundSrc
+  heroBackgroundImages = langBlock.hero.backgroundImages || [];
+  if (heroBackgroundImages.length === 0 && langBlock.hero.backgroundSrc) {
+    heroBackgroundImages = [langBlock.hero.backgroundSrc];
+  }
+  
+  renderHeroBgThumbnails();
+
+  // About Content
+  document.getElementById('about-edit-title').value = langBlock.aboutSection.title;
+  document.getElementById('about-edit-subtitle').value = langBlock.aboutSection.subtitle;
+  document.getElementById('about-edit-story-title').value = langBlock.aboutSection.storyTitle;
+  document.getElementById('about-edit-story-content').value = langBlock.aboutSection.storyContent;
+  
+  if (langBlock.aboutSection.aboutImage) {
+    document.getElementById('about-img-preview-wrap').style.display = 'flex';
+    document.getElementById('about-img-preview-img').src = langBlock.aboutSection.aboutImage;
+    document.getElementById('about-img-preview-url').innerText = langBlock.aboutSection.aboutImage;
+  }
+
+  // Render Stats CRUD List
+  renderStatsCRUDList();
+
+  // Team CRUD render list
+  renderTeamCRUDList();
+}
+
+function renderHeroBgThumbnails() {
+  const list = document.getElementById('hero-bg-images-list');
+  const wrap = document.getElementById('hero-bg-preview-wrap');
+  list.innerHTML = '';
+  
+  if (heroBackgroundImages.length === 0) {
+    wrap.style.display = 'none';
+    return;
+  }
+  
+  wrap.style.display = 'flex';
+  
+  heroBackgroundImages.forEach((url, idx) => {
+    const div = document.createElement('div');
+    div.style.position = 'relative';
+    div.style.border = '1px solid #334155';
+    div.style.borderRadius = '4px';
+    div.style.overflow = 'hidden';
+    div.style.backgroundColor = '#0F172A';
+    div.style.display = 'flex';
+    div.style.flexDirection = 'column';
+    div.style.alignItems = 'center';
+    div.style.padding = '0.5rem';
+    
+    div.innerHTML = `
+      <img src="${url}" style="width: 100%; height: 100px; object-fit: cover; border-radius: 2px;" alt="Hero background thumbnail">
+      <div style="font-size: 0.7rem; color: #94A3B8; margin-top: 0.5rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; width: 100%; text-align: center;">${url.split('/').pop()}</div>
+      <button type="button" onclick="deleteHeroBgImage(${idx})" style="position: absolute; top: 4px; right: 4px; background: rgba(239, 68, 68, 0.9); color: white; border: none; border-radius: 50%; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; font-weight: bold;">&times;</button>
+    `;
+    list.appendChild(div);
+  });
+  
+  // Keep the single backgroundSrc input synchronized with the first image for backwards compatibility
+  document.getElementById('hero-bg-src').value = heroBackgroundImages[0] || '';
+}
+
+window.deleteHeroBgImage = function(index) {
+  heroBackgroundImages.splice(index, 1);
+  renderHeroBgThumbnails();
+};
+
+function renderTeamCRUDList() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const teamList = cmsData.content[curLang].team || [];
+  const wrap = document.getElementById('team-crud-list');
+  wrap.innerHTML = '';
+  
+  teamList.forEach(member => {
+    const item = document.createElement('div');
+    item.className = 'crud-item';
+    item.innerHTML = `
+      <div class="crud-info">
+        <img class="crud-thumb" src="${member.image}" alt="${member.name}" onerror="this.innerHTML='👤';">
+        <div class="crud-details">
+          <h4>${escapeHTML(member.name)}</h4>
+          <p>${escapeHTML(member.role)}</p>
+        </div>
+      </div>
+      <div class="crud-actions">
+        <button class="btn-edit-crud" onclick="editTeamMember('${member.id}')">Edit</button>
+        <button class="btn-delete-crud" onclick="deleteTeamMember('${member.id}')">Delete</button>
+      </div>
+    `;
+    wrap.appendChild(item);
+  });
+
+  document.getElementById('btn-add-team').onclick = () => openTeamModal();
+}
+
+function renderStatsCRUDList() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const statsList = cmsData.content[curLang].stats || [];
+  const wrap = document.getElementById('stats-crud-list');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  
+  statsList.forEach(st => {
+    const item = document.createElement('div');
+    item.className = 'crud-item';
+    item.innerHTML = `
+      <div class="crud-info">
+        <div class="crud-thumb" style="color:#C5A880; font-weight:bold; font-size:1.1rem; display:flex; align-items:center; justify-content:center;">#</div>
+        <div class="crud-details">
+          <h4>${escapeHTML(st.value)}</h4>
+          <p>${escapeHTML(st.label)}</p>
+        </div>
+      </div>
+      <div class="crud-actions">
+        <button class="btn-edit-crud" onclick="editStat('${st.id}')">Edit</button>
+        <button class="btn-delete-crud" onclick="deleteStat('${st.id}')">Delete</button>
+      </div>
+    `;
+    wrap.appendChild(item);
+  });
+
+  document.getElementById('btn-add-stat').onclick = () => openStatModal();
+}
+
+function openStatModal(stat = null) {
+  const modal = document.getElementById('modal-stat');
+  if (!modal) return;
+  
+  document.getElementById('stat-modal-id').value = stat ? stat.id : '';
+  document.getElementById('stat-modal-val').value = stat ? stat.value : '';
+  document.getElementById('stat-modal-lbl').value = stat ? stat.label : '';
+  
+  document.getElementById('modal-stat-title').innerText = stat ? 'Edit Stat Card' : 'Add New Stat';
+  
+  modal.classList.add('show');
+  
+  document.getElementById('btn-submit-stat-modal').onclick = () => {
+    const id = document.getElementById('stat-modal-id').value;
+    const value = document.getElementById('stat-modal-val').value;
+    const label = document.getElementById('stat-modal-lbl').value;
+    
+    if (!value || !label) return showToast('Please enter both value and label', true);
+    
+    const curLang = cmsData.activeLanguage || 'en';
+    if (!cmsData.content[curLang].stats) {
+      cmsData.content[curLang].stats = [];
+    }
+    const sList = cmsData.content[curLang].stats;
+    
+    if (id) {
+      // Update
+      const index = sList.findIndex(s => s.id === id);
+      if (index > -1) {
+        sList[index] = { id, value, label };
+      }
+    } else {
+      // Add
+      sList.push({
+        id: 'st_' + Date.now(),
+        value,
+        label
+      });
+    }
+    
+    closeModal('modal-stat');
+    renderStatsCRUDList();
+    showToast('Staged stat card update. Remember to Save All Changes.');
+  };
+}
+
+window.editStat = function(id) {
+  const curLang = cmsData.activeLanguage || 'en';
+  const stat = cmsData.content[curLang].stats.find(s => s.id === id);
+  if (stat) openStatModal(stat);
+};
+
+window.deleteStat = function(id) {
+  if (!confirm('Are you sure you want to delete this stat?')) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const sList = cmsData.content[curLang].stats;
+  cmsData.content[curLang].stats = sList.filter(s => s.id !== id);
+  renderStatsCRUDList();
+  showToast('Stat card removed from staging.');
+};
+
+function populateServicesTab() {
+  renderServicesCRUDList();
+}
+
+function renderServicesCRUDList() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const servicesList = cmsData.content[curLang].services || [];
+  const wrap = document.getElementById('services-crud-list');
+  wrap.innerHTML = '';
+  
+  servicesList.forEach(serv => {
+    const item = document.createElement('div');
+    item.className = 'crud-item';
+    item.innerHTML = `
+      <div class="crud-info">
+        <div class="crud-thumb" style="color:#38BDF8; font-weight:bold; font-size:1.2rem;">${serv.icon[0].toUpperCase()}</div>
+        <div class="crud-details">
+          <h4>${escapeHTML(serv.title)}</h4>
+          <p>${escapeHTML(serv.description)}</p>
+        </div>
+      </div>
+      <div class="crud-actions">
+        <button class="btn-edit-crud" onclick="editService('${serv.id}')">Edit</button>
+        <button class="btn-delete-crud" onclick="deleteService('${serv.id}')">Delete</button>
+      </div>
+    `;
+    wrap.appendChild(item);
+  });
+
+  document.getElementById('btn-add-service').onclick = () => openServiceModal();
+}
+
+function populatePortfolioTab() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const cats = cmsData.content[curLang].portfolioCategories || [];
+  
+  // Set categories text input
+  document.getElementById('portfolio-categories-input').value = cats.join(', ');
+  
+  renderPortfolioCRUDList();
+}
+
+function renderPortfolioCRUDList() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const portfolioList = cmsData.content[curLang].portfolio || [];
+  const wrap = document.getElementById('portfolio-crud-list');
+  wrap.innerHTML = '';
+  
+  portfolioList.forEach(port => {
+    const item = document.createElement('div');
+    item.className = 'crud-item';
+    item.innerHTML = `
+      <div class="crud-info">
+        <img class="crud-thumb" src="${port.image}" alt="${port.title}" onerror="this.innerHTML='🖼️';">
+        <div class="crud-details">
+          <h4>${escapeHTML(port.title)}</h4>
+          <p>${escapeHTML(port.category)} - ${escapeHTML(port.description)}</p>
+        </div>
+      </div>
+      <div class="crud-actions">
+        <button class="btn-edit-crud" onclick="editPortfolioItem('${port.id}')">Edit</button>
+        <button class="btn-delete-crud" onclick="deletePortfolioItem('${port.id}')">Delete</button>
+      </div>
+    `;
+    wrap.appendChild(item);
+  });
+
+  document.getElementById('btn-add-portfolio').onclick = () => openPortfolioModal();
+}
+
+function populateContactTab() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const contact = cmsData.content[curLang].contactSection;
+  
+  document.getElementById('contact-edit-phone').value = contact.phoneDetail;
+  document.getElementById('contact-edit-email').value = contact.emailDetail;
+  document.getElementById('contact-edit-address').value = contact.addressDetail;
+}
+
+function populateSEOTab() {
+  document.getElementById('seo-title-input').value = cmsData.seo.metaTitle;
+  document.getElementById('seo-desc-input').value = cmsData.seo.metaDescription;
+  document.getElementById('seo-keywords-input').value = cmsData.seo.metaKeywords;
+  document.getElementById('seo-analytics-input').value = cmsData.seo.gaId || '';
+
+  // Setup language dropdown options
+  const activeSelect = document.getElementById('lang-active-select');
+  activeSelect.innerHTML = '';
+  
+  cmsData.languages.forEach(l => {
+    const opt = document.createElement('option');
+    opt.value = l.code;
+    opt.innerText = `${l.name} (${l.code.toUpperCase()})`;
+    if (l.code === cmsData.activeLanguage) opt.selected = true;
+    activeSelect.appendChild(opt);
+  });
+
+  // Bengali enable status
+  const hasBn = cmsData.languages.some(l => l.code === 'bn');
+  document.getElementById('lang-enable-bn').checked = hasBn;
+}
+
+// ----------------- File Upload Logic -----------------
+
+function setupUploadZone(zoneId, fileInputId, urlFieldId, previewWrapId, previewImgId, previewUrlId) {
+  const zone = document.getElementById(zoneId);
+  const fileInput = document.getElementById(fileInputId);
+  
+  zone.addEventListener('click', (e) => {
+    if (e.target !== fileInput) {
+      fileInput.click();
+    }
+  });
+  
+  fileInput.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+  
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zone.style.borderColor = '#38BDF8';
+  });
+  
+  zone.addEventListener('dragleave', () => {
+    zone.style.borderColor = '#334155';
+  });
+  
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.style.borderColor = '#334155';
+    if (e.dataTransfer.files.length) {
+      handleFilesUpload(e.dataTransfer.files, fileInput.multiple, urlFieldId, previewWrapId, previewImgId, previewUrlId);
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) {
+      handleFilesUpload(fileInput.files, fileInput.multiple, urlFieldId, previewWrapId, previewImgId, previewUrlId);
+    }
+  });
+}
+
+async function handleFilesUpload(files, isMultiple, urlFieldId, previewWrapId, previewImgId, previewUrlId) {
+  if (isMultiple) {
+    showToast(`Uploading ${files.length} asset(s)...`);
+    
+    let successCount = 0;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const formData = new FormData();
+      formData.append('file', file);
+      
+      try {
+        const res = await secureFetch('/api/upload', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.ok ? await res.json() : null;
+        if (data && data.success) {
+          successCount++;
+          if (urlFieldId === 'hero-bg-src') {
+            heroBackgroundImages.push(data.fileUrl);
+          }
+        }
+      } catch (err) {
+        console.error('File upload error:', err);
+      }
+    }
+    
+    if (successCount > 0) {
+      showToast(`Successfully uploaded ${successCount} image(s)!`);
+      if (urlFieldId === 'hero-bg-src') {
+        renderHeroBgThumbnails();
+      }
+    } else {
+      showToast('All uploads failed. Please try again.', true);
+    }
+  } else {
+    // Single file upload
+    const file = files[0];
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    showToast('Uploading asset file...');
+    
+    try {
+      const res = await secureFetch('/api/upload', {
+        method: 'POST',
+        body: formData
+      });
+      
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast('Asset uploaded successfully!');
+        
+        if (urlFieldId) {
+          document.getElementById(urlFieldId).value = data.fileUrl;
+        }
+        
+        if (previewWrapId) document.getElementById(previewWrapId).style.display = 'flex';
+        if (previewImgId) document.getElementById(previewImgId).src = data.fileUrl;
+        if (previewUrlId) document.getElementById(previewUrlId).innerText = data.fileUrl;
+      } else {
+        throw new Error(data.error || 'Upload error');
+      }
+    } catch (err) {
+      showToast('Upload failed. Please try again.', true);
+    }
+  }
+}
+
+// ----------------- CRUD Item Details Operations -----------------
+
+// Services CRUD Modals
+function openServiceModal(service = null) {
+  const modal = document.getElementById('modal-service');
+  document.getElementById('service-modal-id').value = service ? service.id : '';
+  document.getElementById('service-modal-title').value = service ? service.title : '';
+  document.getElementById('service-modal-desc').value = service ? service.description : '';
+  document.getElementById('service-modal-icon').value = service ? service.icon : 'layers';
+  
+  document.getElementById('modal-service-title').innerText = service ? 'Edit Service Card' : 'Add New Service';
+  
+  modal.classList.add('show');
+  
+  // Submit btn click binding
+  document.getElementById('btn-submit-service-modal').onclick = () => {
+    const id = document.getElementById('service-modal-id').value;
+    const title = document.getElementById('service-modal-title').value;
+    const description = document.getElementById('service-modal-desc').value;
+    const icon = document.getElementById('service-modal-icon').value;
+    
+    if (!title || !description) return showToast('Please enter title and description', true);
+    
+    const curLang = cmsData.activeLanguage || 'en';
+    const sList = cmsData.content[curLang].services;
+    
+    if (id) {
+      // Update
+      const index = sList.findIndex(s => s.id === id);
+      if (index > -1) {
+        sList[index] = { id, title, description, icon };
+      }
+    } else {
+      // Add
+      sList.push({
+        id: 's_' + Date.now(),
+        title,
+        description,
+        icon
+      });
+    }
+    
+    closeModal('modal-service');
+    renderServicesCRUDList();
+    showToast('Service card updated in staging. Remember to Save All Changes.');
+  };
+}
+
+window.editService = function(id) {
+  const curLang = cmsData.activeLanguage || 'en';
+  const service = cmsData.content[curLang].services.find(s => s.id === id);
+  if (service) openServiceModal(service);
+};
+
+window.deleteService = function(id) {
+  if (!confirm('Are you sure you want to delete this service?')) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const sList = cmsData.content[curLang].services;
+  cmsData.content[curLang].services = sList.filter(s => s.id !== id);
+  renderServicesCRUDList();
+  showToast('Service card deleted from staging.');
+};
+
+// Portfolio CRUD Modals
+function openPortfolioModal(item = null) {
+  const modal = document.getElementById('modal-portfolio');
+  const catSelect = document.getElementById('portfolio-modal-cat');
+  catSelect.innerHTML = '';
+  
+  // Populate categories list dropdown
+  const curLang = cmsData.activeLanguage || 'en';
+  const catsInput = document.getElementById('portfolio-categories-input').value;
+  const cats = catsInput.split(',').map(c => c.trim()).filter(c => c.toLowerCase() !== 'all' && c.toLowerCase() !== 'সব');
+  
+  cats.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.innerText = c;
+    catSelect.appendChild(opt);
+  });
+
+  document.getElementById('portfolio-modal-id').value = item ? item.id : '';
+  document.getElementById('portfolio-modal-title').value = item ? item.title : '';
+  document.getElementById('portfolio-modal-desc').value = item ? item.description : '';
+  document.getElementById('portfolio-modal-url').value = item ? item.image : '';
+  
+  if (item && item.image) {
+    document.getElementById('portfolio-modal-preview-wrap').style.display = 'flex';
+    document.getElementById('portfolio-modal-preview-img').src = item.image;
+    document.getElementById('portfolio-modal-preview-url').innerText = item.image;
+  } else {
+    document.getElementById('portfolio-modal-preview-wrap').style.display = 'none';
+  }
+
+  if (item) catSelect.value = item.category;
+  
+  document.getElementById('modal-portfolio-title').innerText = item ? 'Edit Portfolio Product' : 'Add Gallery Product';
+  modal.classList.add('show');
+  
+  document.getElementById('btn-submit-portfolio-modal').onclick = () => {
+    const id = document.getElementById('portfolio-modal-id').value;
+    const title = document.getElementById('portfolio-modal-title').value;
+    const category = catSelect.value;
+    const description = document.getElementById('portfolio-modal-desc').value;
+    const image = document.getElementById('portfolio-modal-url').value || '/uploads/placeholder.jpg';
+    
+    if (!title || !description || !category) return showToast('All fields are required', true);
+    
+    const pList = cmsData.content[curLang].portfolio;
+    
+    if (id) {
+      const index = pList.findIndex(p => p.id === id);
+      if (index > -1) {
+        pList[index] = { id, title, category, description, image, link: '#' };
+      }
+    } else {
+      pList.push({
+        id: 'p_' + Date.now(),
+        title,
+        category,
+        description,
+        image,
+        link: '#'
+      });
+    }
+    
+    closeModal('modal-portfolio');
+    renderPortfolioCRUDList();
+    showToast('Portfolio item updated in staging.');
+  };
+}
+
+window.editPortfolioItem = function(id) {
+  const curLang = cmsData.activeLanguage || 'en';
+  const item = cmsData.content[curLang].portfolio.find(p => p.id === id);
+  if (item) openPortfolioModal(item);
+};
+
+window.deletePortfolioItem = function(id) {
+  if (!confirm('Are you sure you want to delete this product?')) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const pList = cmsData.content[curLang].portfolio;
+  cmsData.content[curLang].portfolio = pList.filter(p => p.id !== id);
+  renderPortfolioCRUDList();
+  showToast('Portfolio product deleted from staging.');
+};
+
+// Team CRUD Modals
+function openTeamModal(member = null) {
+  const modal = document.getElementById('modal-team');
+  document.getElementById('team-modal-id').value = member ? member.id : '';
+  document.getElementById('team-modal-name').value = member ? member.name : '';
+  document.getElementById('team-modal-role').value = member ? member.role : '';
+  document.getElementById('team-modal-linkedin').value = member ? member.linkedin : 'https://linkedin.com';
+  document.getElementById('team-modal-email').value = member ? member.email : '';
+  document.getElementById('team-modal-img').value = member ? member.image : '';
+
+  if (member && member.image) {
+    document.getElementById('team-modal-preview-wrap').style.display = 'flex';
+    document.getElementById('team-modal-preview-img').src = member.image;
+    document.getElementById('team-modal-preview-url').innerText = member.image;
+  } else {
+    document.getElementById('team-modal-preview-wrap').style.display = 'none';
+  }
+
+  document.getElementById('modal-team-title').innerText = member ? 'Edit Leadership Profile' : 'Add New Leader';
+  modal.classList.add('show');
+
+  document.getElementById('btn-submit-team-modal').onclick = () => {
+    const id = document.getElementById('team-modal-id').value;
+    const name = document.getElementById('team-modal-name').value;
+    const role = document.getElementById('team-modal-role').value;
+    const linkedin = document.getElementById('team-modal-linkedin').value;
+    const email = document.getElementById('team-modal-email').value;
+    const image = document.getElementById('team-modal-img').value || '/uploads/team.jpg';
+
+    if (!name || !role) return showToast('Please supply name and role designation', true);
+
+    const curLang = cmsData.activeLanguage || 'en';
+    const tList = cmsData.content[curLang].team;
+
+    if (id) {
+      const index = tList.findIndex(t => t.id === id);
+      if (index > -1) {
+        tList[index] = { id, name, role, linkedin, email, image };
+      }
+    } else {
+      tList.push({
+        id: 't_' + Date.now(),
+        name,
+        role,
+        linkedin,
+        email,
+        image
+      });
+    }
+
+    closeModal('modal-team');
+    renderTeamCRUDList();
+    showToast('Team member updated in staging.');
+  };
+}
+
+window.editTeamMember = function(id) {
+  const curLang = cmsData.activeLanguage || 'en';
+  const member = cmsData.content[curLang].team.find(t => t.id === id);
+  if (member) openTeamModal(member);
+};
+
+window.deleteTeamMember = function(id) {
+  if (!confirm('Are you sure you want to remove this team member?')) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const tList = cmsData.content[curLang].team;
+  cmsData.content[curLang].team = tList.filter(t => t.id !== id);
+  renderTeamCRUDList();
+  showToast('Team member removed from staging.');
+};
+
+window.closeModal = function(id) {
+  document.getElementById(id).classList.remove('show');
+};
+
+// ----------------- Draw Graphs & Charts -----------------
+
+function renderAnalyticsCharts() {
+  const trafficCanvas = document.getElementById('trafficChart');
+  const catCanvas = document.getElementById('categoriesChart');
+
+  if (trafficChart) trafficChart.destroy();
+  if (categoriesChart) categoriesChart.destroy();
+
+  // Visitor trend line chart
+  trafficChart = new Chart(trafficCanvas, {
+    type: 'line',
+    data: {
+      labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+      datasets: [{
+        label: 'Monthly Unique Visitors',
+        data: [1500, 2200, 1900, 3100, 2800, 3400],
+        borderColor: '#38BDF8',
+        backgroundColor: 'rgba(56, 189, 248, 0.1)',
+        tension: 0.3,
+        fill: true
+      }, {
+        label: 'Page Views',
+        data: [4000, 5800, 5200, 8900, 7600, 9280],
+        borderColor: '#A855F7',
+        backgroundColor: 'rgba(168, 85, 247, 0.05)',
+        tension: 0.3,
+        fill: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#94A3B8' } }
+      },
+      scales: {
+        x: { grid: { color: '#334155' }, ticks: { color: '#94A3B8' } },
+        y: { grid: { color: '#334155' }, ticks: { color: '#94A3B8' } }
+      }
+    }
+  });
+
+  // Categories interest doughnut chart
+  categoriesChart = new Chart(catCanvas, {
+    type: 'doughnut',
+    data: {
+      labels: ['Knitwear', 'Denim', 'Woven', 'Sweater'],
+      datasets: [{
+        data: [45, 25, 18, 12],
+        backgroundColor: ['#38BDF8', '#34D399', '#FBBF24', '#F87171'],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: { color: '#94A3B8' }
+        }
+      }
+    }
+  });
+}
+
+// ----------------- Utilities -----------------
+
+function escapeHTML(str) {
+  if (!str) return '';
+  return str.replace(/[&<>'"]/g, 
+    tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+  );
+}
+
+function showToast(message, isError = false) {
+  const toast = document.getElementById('toast-message');
+  toast.innerText = message;
+  toast.className = 'toast-msg';
+  if (isError) toast.classList.add('error');
+  toast.classList.add('show');
+  
+  setTimeout(() => {
+    toast.classList.remove('show');
+  }, 3500);
+}
+
+function populateNavbarTab() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const header = cmsData.content[curLang].header;
+
+  document.getElementById('logo-type').value = header.logoType || 'text';
+  document.getElementById('logo-text-input').value = header.logoText || '';
+  document.getElementById('logo-image-url').value = header.logoImg || '';
+  document.getElementById('logo-height-input').value = header.logoHeight || '45';
+  
+  if (header.logoImg) {
+    document.getElementById('logo-img-preview-wrap').style.display = 'flex';
+    document.getElementById('logo-img-preview-img').src = header.logoImg;
+    document.getElementById('logo-img-preview-url').innerText = header.logoImg;
+  } else {
+    document.getElementById('logo-img-preview-wrap').style.display = 'none';
+  }
+
+  // Toggles text vs image logo edit blocks
+  toggleLogoInputs(header.logoType || 'text');
+
+  // Populate nav menu inputs
+  document.getElementById('nav-home-text').value = header.navHome || '';
+  document.getElementById('nav-home-link').value = header.navHomeLink || '';
+  
+  document.getElementById('nav-services-text').value = header.navServices || '';
+  document.getElementById('nav-services-link').value = header.navServicesLink || '';
+  
+  document.getElementById('nav-about-text').value = header.navAbout || '';
+  document.getElementById('nav-about-link').value = header.navAboutLink || '';
+  
+  document.getElementById('nav-portfolio-text').value = header.navPortfolio || '';
+  document.getElementById('nav-portfolio-link').value = header.navPortfolioLink || '';
+  
+  document.getElementById('nav-contact-text').value = header.navContact || '';
+  document.getElementById('nav-contact-link').value = header.navContactLink || '';
+  
+  document.getElementById('nav-admin-text').value = header.navAdmin || '';
+}
+
+function toggleLogoInputs(type) {
+  const logoTextGroup = document.getElementById('logo-text-group');
+  const logoImageUrlGroup = document.getElementById('logo-image-url-group');
+  const logoImageUploadGroup = document.getElementById('logo-image-upload-group');
+  const logoHeightGroup = document.getElementById('logo-height-group');
+  
+  if (type === 'image') {
+    logoTextGroup.style.display = 'none';
+    logoImageUrlGroup.style.display = 'flex';
+    logoImageUploadGroup.style.display = 'flex';
+    if (logoHeightGroup) logoHeightGroup.style.display = 'flex';
+  } else {
+    logoTextGroup.style.display = 'flex';
+    logoImageUrlGroup.style.display = 'none';
+    logoImageUploadGroup.style.display = 'none';
+    if (logoHeightGroup) logoHeightGroup.style.display = 'none';
+  }
+}
+
+function populateLayoutTab() {
+  if (!cmsData || !cmsData.layout) return;
+  
+  const layout = cmsData.layout;
+  const listContainer = document.getElementById('layout-sections-list');
+  if (!listContainer) return;
+  listContainer.innerHTML = '';
+  
+  const order = layout.sectionsOrder || ["hero", "services", "about", "portfolio", "contact"];
+  const padding = layout.sectionsPadding || {};
+  
+  const sectionNames = {
+    hero: "Hero Banner",
+    services: "Services Showcase",
+    about: "About Toga Tex",
+    portfolio: "Product Gallery",
+    buyers: "Buyers & Partners",
+    contact: "Get In Touch / Contact"
+  };
+  
+  order.forEach(sectionId => {
+    const name = sectionNames[sectionId] || sectionId.toUpperCase();
+    const topVal = (padding[sectionId] && padding[sectionId].top) !== undefined ? padding[sectionId].top : '6';
+    const bottomVal = (padding[sectionId] && padding[sectionId].bottom) !== undefined ? padding[sectionId].bottom : '6';
+    
+    const item = document.createElement('div');
+    item.className = 'layout-section-item';
+    item.setAttribute('draggable', 'true');
+    item.setAttribute('data-section-id', sectionId);
+    
+    item.innerHTML = `
+      <span class="layout-drag-handle">☰</span>
+      <span class="layout-section-name">${name}</span>
+      <div class="layout-spacing-controls">
+        <div class="layout-spacing-control">
+          <label>Top Spacing</label>
+          <input type="range" class="layout-padding-slider top-padding-slider" min="0" max="12" step="0.5" value="${topVal}">
+          <span class="layout-padding-val top-padding-val">${topVal}rem</span>
+        </div>
+        <div class="layout-spacing-control">
+          <label>Bottom Spacing</label>
+          <input type="range" class="layout-padding-slider bottom-padding-slider" min="0" max="12" step="0.5" value="${bottomVal}">
+          <span class="layout-padding-val bottom-padding-val">${bottomVal}rem</span>
+        </div>
+      </div>
+    `;
+    
+    // Range slider event listeners to update label text in real-time
+    const topSlider = item.querySelector('.top-padding-slider');
+    const topValLabel = item.querySelector('.top-padding-val');
+    topSlider.addEventListener('input', (e) => {
+      topValLabel.innerText = `${e.target.value}rem`;
+    });
+    
+    const bottomSlider = item.querySelector('.bottom-padding-slider');
+    const bottomValLabel = item.querySelector('.bottom-padding-val');
+    bottomSlider.addEventListener('input', (e) => {
+      bottomValLabel.innerText = `${e.target.value}rem`;
+    });
+    
+    listContainer.appendChild(item);
+  });
+  
+  initDragAndDrop();
+}
+
+function initDragAndDrop() {
+  const listContainer = document.getElementById('layout-sections-list');
+  if (!listContainer) return;
+  const items = listContainer.querySelectorAll('.layout-section-item');
+  let dragItem = null;
+  
+  items.forEach(item => {
+    item.addEventListener('dragstart', (e) => {
+      dragItem = item;
+      setTimeout(() => item.classList.add('dragging'), 0);
+    });
+    
+    item.addEventListener('dragend', () => {
+      setTimeout(() => {
+        if (dragItem) dragItem.classList.remove('dragging');
+        dragItem = null;
+      }, 0);
+    });
+    
+    item.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      const draggingItem = listContainer.querySelector('.dragging');
+      if (!draggingItem) return;
+      const siblings = [...listContainer.querySelectorAll('.layout-section-item:not(.dragging)')];
+      
+      const nextSibling = siblings.find(sibling => {
+        const box = sibling.getBoundingClientRect();
+        const offset = e.clientY - box.top - box.height / 2;
+        return offset < 0;
+      });
+      
+      if (nextSibling) {
+        listContainer.insertBefore(draggingItem, nextSibling);
+      } else {
+        listContainer.appendChild(draggingItem);
+      }
+    });
+  });
+}
+
+function populateBuyersTab() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const langBlock = cmsData.content[curLang];
+  if (!langBlock) return;
+  
+  if (!langBlock.buyersSection) {
+    langBlock.buyersSection = { title: "Our Trusted Partners", subtitle: "Working with leading global brands" };
+  }
+  if (!langBlock.buyers) {
+    langBlock.buyers = [];
+  }
+  
+  document.getElementById('buyers-section-title-input').value = langBlock.buyersSection.title || '';
+  document.getElementById('buyers-section-subtitle-input').value = langBlock.buyersSection.subtitle || '';
+  
+  renderBuyersCRUDList();
+}
+
+function renderBuyersCRUDList() {
+  const curLang = cmsData.activeLanguage || 'en';
+  const buyersList = cmsData.content[curLang].buyers || [];
+  const wrap = document.getElementById('buyers-crud-list');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  
+  buyersList.forEach(buyer => {
+    const item = document.createElement('div');
+    item.className = 'crud-item';
+    item.innerHTML = `
+      <div class="crud-info">
+        <div class="crud-thumb" style="display:flex; align-items:center; justify-content:center; background:#1E293B; border-radius:4px; overflow:hidden; width:50px; height:50px;">
+          <img src="${buyer.image}" alt="${escapeHTML(buyer.name)}" style="max-width:100%; max-height:100%; object-fit:contain;">
+        </div>
+        <div class="crud-details">
+          <h4>${escapeHTML(buyer.name)}</h4>
+          <p>${escapeHTML(buyer.image)}</p>
+        </div>
+      </div>
+      <div class="crud-actions">
+        <button class="btn-edit-crud" onclick="editBuyer('${buyer.id}')">Edit</button>
+        <button class="btn-delete-crud" onclick="deleteBuyer('${buyer.id}')">Delete</button>
+      </div>
+    `;
+    wrap.appendChild(item);
+  });
+}
+
+function openBuyerModal(buyer = null) {
+  const modal = document.getElementById('modal-buyer');
+  if (!modal) return;
+  
+  document.getElementById('buyer-modal-id').value = buyer ? buyer.id : '';
+  document.getElementById('buyer-modal-name').value = buyer ? buyer.name : '';
+  document.getElementById('buyer-modal-url').value = buyer ? buyer.image : '';
+  
+  document.getElementById('modal-buyer-title').innerText = buyer ? 'Edit Partner Logo' : 'Add Partner Logo';
+  
+  if (buyer && buyer.image) {
+    document.getElementById('buyer-upload-dropzone').style.borderColor = '#334155';
+    document.getElementById('buyer-modal-preview-wrap').style.display = 'flex';
+    document.getElementById('buyer-modal-preview-img').src = buyer.image;
+    document.getElementById('buyer-modal-preview-url').innerText = buyer.image;
+  } else {
+    document.getElementById('buyer-upload-dropzone').style.borderColor = '#334155';
+    document.getElementById('buyer-modal-preview-wrap').style.display = 'none';
+    document.getElementById('buyer-modal-preview-img').src = '';
+    document.getElementById('buyer-modal-preview-url').innerText = '';
+  }
+  
+  modal.classList.add('show');
+  
+  // Submit btn click binding
+  document.getElementById('btn-submit-buyer-modal').onclick = () => {
+    const id = document.getElementById('buyer-modal-id').value;
+    const name = document.getElementById('buyer-modal-name').value;
+    const image = document.getElementById('buyer-modal-url').value;
+    
+    if (!name) return showToast('Please enter partner name', true);
+    if (!image) return showToast('Please upload or enter logo URL', true);
+    
+    const curLang = cmsData.activeLanguage || 'en';
+    if (!cmsData.content[curLang].buyers) {
+      cmsData.content[curLang].buyers = [];
+    }
+    const bList = cmsData.content[curLang].buyers;
+    
+    if (id) {
+      // Update
+      const index = bList.findIndex(b => b.id === id);
+      if (index > -1) {
+        bList[index] = { id, name, image };
+      }
+    } else {
+      // Add
+      bList.push({
+        id: 'b_' + Date.now(),
+        name,
+        image
+      });
+    }
+    
+    closeModal('modal-buyer');
+    renderBuyersCRUDList();
+    showToast('Staged partner logo update. Remember to Save All Changes.');
+  };
+}
+
+window.editBuyer = function(id) {
+  const curLang = cmsData.activeLanguage || 'en';
+  const buyer = cmsData.content[curLang].buyers.find(b => b.id === id);
+  if (buyer) openBuyerModal(buyer);
+};
+
+window.deleteBuyer = function(id) {
+  if (!confirm('Are you sure you want to delete this partner?')) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const bList = cmsData.content[curLang].buyers;
+  cmsData.content[curLang].buyers = bList.filter(b => b.id !== id);
+  renderBuyersCRUDList();
+  showToast('Partner logo removed from staging.');
+};
