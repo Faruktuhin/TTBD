@@ -673,6 +673,9 @@ body.theme-minimalist .hero-section .stat-label {
   box-shadow: var(--shadow);
   transition: var(--transition);
   text-align: center;
+  max-width: 350px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .team-card:hover {
@@ -692,6 +695,7 @@ body.theme-minimalist .hero-section .stat-label {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
   transition: var(--transition);
 }
 
@@ -1499,6 +1503,7 @@ footer.site-footer {
   height: 50px;
   border-radius: 4px;
   object-fit: cover;
+  object-position: top center;
   background-color: #334155;
   display: flex;
   align-items: center;
