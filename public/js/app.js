@@ -16,8 +16,8 @@ function escapeHTML(str) {
 function sanitizeURL(url) {
   if (!url) return '#';
   const trimmed = url.trim();
-  // Safe protocols allowed: http/https, mailto, tel, anchor link, root-relative paths
-  if (/^(https?:\/\/|mailto:|tel:|#|\/)/i.test(trimmed)) {
+  // Safe protocols allowed: http/https, mailto, tel, anchor link, root-relative paths, and data URLs
+  if (/^(https?:\/\/|mailto:|tel:|#|\/|data:image\/)/i.test(trimmed)) {
     return trimmed;
   }
   return '#';

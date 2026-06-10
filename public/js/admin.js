@@ -158,6 +158,12 @@ async function bootstrapDashboard() {
     setupUploadZone('logo-img-dropzone', 'logo-img-file', 'logo-image-url', 'logo-img-preview-wrap', 'logo-img-preview-img', 'logo-img-preview-url');
     setupUploadZone('buyer-upload-dropzone', 'buyer-modal-file', 'buyer-modal-url', 'buyer-modal-preview-wrap', 'buyer-modal-preview-img', 'buyer-modal-preview-url');
 
+    // Register manual URL preview listeners
+    setupPreviewUpdateListener('portfolio-modal-url', 'portfolio-modal-preview-wrap', 'portfolio-modal-preview-img', 'portfolio-modal-preview-url');
+    setupPreviewUpdateListener('team-modal-img', 'team-modal-preview-wrap', 'team-modal-preview-img', 'team-modal-preview-url');
+    setupPreviewUpdateListener('logo-image-url', 'logo-img-preview-wrap', 'logo-img-preview-img', 'logo-img-preview-url');
+    setupPreviewUpdateListener('buyer-modal-url', 'buyer-modal-preview-wrap', 'buyer-modal-preview-img', 'buyer-modal-preview-url');
+
     // 8. Register change trackers
     setupChangeTrackers();
   } catch (err) {
@@ -567,7 +573,7 @@ function renderTeamCRUDList() {
     item.className = 'crud-item';
     item.innerHTML = `
       <div class="crud-info">
-        <img class="crud-thumb" src="${member.image}" alt="${member.name}" onerror="this.innerHTML='👤';">
+        <img class="crud-thumb" src="${member.image}" alt="${member.name}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z%22/></svg>';">
         <div class="crud-details">
           <h4>${escapeHTML(member.name)}</h4>
           <p>${escapeHTML(member.role)}</p>
@@ -729,7 +735,7 @@ function renderPortfolioCRUDList() {
     item.className = 'crud-item';
     item.innerHTML = `
       <div class="crud-info">
-        <img class="crud-thumb" src="${port.image}" alt="${port.title}" onerror="this.innerHTML='🖼️';">
+        <img class="crud-thumb" src="${port.image}" alt="${port.title}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
         <div class="crud-details">
           <h4>${escapeHTML(port.title)}</h4>
           <p>${escapeHTML(port.category)} - ${escapeHTML(port.description)}</p>
@@ -779,6 +785,31 @@ function populateSEOTab() {
 }
 
 // ----------------- File Upload Logic -----------------
+
+function setupPreviewUpdateListener(inputId, wrapId, imgId, urlId) {
+  const inputEl = document.getElementById(inputId);
+  if (!inputEl) return;
+  if (inputEl.dataset.previewListenerAttached) return;
+  inputEl.dataset.previewListenerAttached = 'true';
+  
+  const updatePreview = () => {
+    const val = inputEl.value.trim();
+    const wrap = document.getElementById(wrapId);
+    const img = document.getElementById(imgId);
+    const url = document.getElementById(urlId);
+    if (val) {
+      if (wrap) wrap.style.display = 'flex';
+      if (img) img.src = val;
+      if (url) url.innerText = val;
+    } else {
+      if (wrap) wrap.style.display = 'none';
+      if (img) img.src = '';
+      if (url) url.innerText = '';
+    }
+  };
+  inputEl.addEventListener('input', updatePreview);
+  inputEl.addEventListener('change', updatePreview);
+}
 
 function setupUploadZone(zoneId, fileInputId, urlFieldId, previewWrapId, previewImgId, previewUrlId) {
   const zone = document.getElementById(zoneId);
@@ -1000,7 +1031,7 @@ function openPortfolioModal(item = null) {
     const title = document.getElementById('portfolio-modal-title').value;
     const category = catSelect.value;
     const description = document.getElementById('portfolio-modal-desc').value;
-    const image = document.getElementById('portfolio-modal-url').value || '/uploads/placeholder.jpg';
+    const image = document.getElementById('portfolio-modal-url').value || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';
     
     if (!title || !description || !category) return showToast('All fields are required', true);
     
@@ -1072,7 +1103,7 @@ function openTeamModal(member = null) {
     const role = document.getElementById('team-modal-role').value;
     const linkedin = document.getElementById('team-modal-linkedin').value;
     const email = document.getElementById('team-modal-email').value;
-    const image = document.getElementById('team-modal-img').value || '/uploads/team.jpg';
+    const image = document.getElementById('team-modal-img').value || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z%22/></svg>';
 
     if (!name || !role) return showToast('Please supply name and role designation', true);
 
@@ -1406,7 +1437,7 @@ function renderBuyersCRUDList() {
     item.innerHTML = `
       <div class="crud-info">
         <div class="crud-thumb" style="display:flex; align-items:center; justify-content:center; background:#1E293B; border-radius:4px; overflow:hidden; width:50px; height:50px;">
-          <img src="${buyer.image}" alt="${escapeHTML(buyer.name)}" style="max-width:100%; max-height:100%; object-fit:contain;">
+          <img src="${buyer.image}" alt="${escapeHTML(buyer.name)}" style="max-width:100%; max-height:100%; object-fit:contain;" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z%22/></svg>';">
         </div>
         <div class="crud-details">
           <h4>${escapeHTML(buyer.name)}</h4>
