@@ -16,7 +16,10 @@
   <!-- Login Screen Overlay -->
   <div class="admin-login-body" id="admin-login-overlay">
     <div class="login-card">
-      <div class="login-logo">Toga Tex BD</div>
+      <div class="login-logo" id="login-logo-container" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
+        <span id="login-logo-text">Toga Tex BD</span>
+        <img id="login-logo-img" src="" alt="Logo" style="display: none; max-height: 50px; width: auto; object-fit: contain; margin-bottom: 1rem;">
+      </div>
       <div class="login-subtitle">CONTENT MANAGEMENT ENGINE</div>
       
       <form id="admin-login-form" style="text-align: left; display: flex; flex-direction: column; gap: 1.25rem;">
@@ -42,7 +45,10 @@
     <!-- Sidebar Navigation -->
     <aside class="admin-sidebar">
       <div class="admin-logo-area">
-        <div class="admin-logo-title">🧵 Toga Tex BD</div>
+        <div class="admin-logo-title" id="admin-logo-container">
+          <span id="admin-logo-text">🧵 Toga Tex BD</span>
+          <img id="admin-logo-img" src="" alt="Logo" style="display: none; max-height: 40px; width: auto; object-fit: contain; vertical-align: middle;">
+        </div>
         <div class="admin-logo-sub">CMS Dashboard</div>
       </div>
       

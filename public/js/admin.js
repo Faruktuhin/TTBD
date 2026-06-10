@@ -4,6 +4,15 @@ let activeTheme = 'corporate';
 let trafficChart = null;
 let categoriesChart = null;
 let heroBackgroundImages = [];
+let isDirty = false;
+
+// Alert before unload if there are unsaved changes
+window.addEventListener('beforeunload', (e) => {
+  if (isDirty) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 // Secure fetch wrapper that includes Bearer token and handles auth errors
 async function secureFetch(url, options = {}) {
@@ -30,7 +39,17 @@ async function secureFetch(url, options = {}) {
   return response;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  // Load logo configurations publicly before session check
+  try {
+    const res = await fetch('/api/content');
+    if (res.ok) {
+      cmsData = await res.json();
+      renderAdminLogos();
+    }
+  } catch (err) {
+    console.error('Failed to load logo configs on start:', err);
+  }
   checkSession();
   setupLoginHandler();
 });
@@ -81,6 +100,7 @@ function setupLoginHandler() {
 
   // Logout handler
   document.getElementById('btn-admin-logout').addEventListener('click', () => {
+    isDirty = false;
     localStorage.removeItem('togatex_admin_token');
     checkSession();
   });
@@ -93,6 +113,9 @@ async function bootstrapDashboard() {
     const contentRes = await secureFetch('/api/content');
     if (!contentRes.ok) throw new Error('Could not fetch CMS configuration');
     cmsData = await contentRes.json();
+
+    // Render admin logo dynamically
+    renderAdminLogos();
 
     // 2. Fetch submissions
     await fetchSubmissions();
@@ -135,6 +158,8 @@ async function bootstrapDashboard() {
     setupUploadZone('logo-img-dropzone', 'logo-img-file', 'logo-image-url', 'logo-img-preview-wrap', 'logo-img-preview-img', 'logo-img-preview-url');
     setupUploadZone('buyer-upload-dropzone', 'buyer-modal-file', 'buyer-modal-url', 'buyer-modal-preview-wrap', 'buyer-modal-preview-img', 'buyer-modal-preview-url');
 
+    // 8. Register change trackers
+    setupChangeTrackers();
   } catch (err) {
     console.error('Bootstrap error:', err);
     showToast('Failed to bootstrap admin control panels.', true);
@@ -300,6 +325,7 @@ async function saveAllCMSChanges() {
     const data = await response.json();
     if (response.ok && data.success) {
       showToast('CMS Configurations saved successfully!');
+      isDirty = false;
       // Re-bootstrap local items
       bootstrapDashboard();
     } else {
@@ -391,6 +417,7 @@ function populateThemeTab() {
       document.querySelectorAll('.theme-card-option').forEach(c => c.classList.remove('selected'));
       card.classList.add('selected');
       loadThemeCustomizerSettings(themeName);
+      isDirty = true;
     };
   });
 
@@ -526,6 +553,7 @@ function renderHeroBgThumbnails() {
 window.deleteHeroBgImage = function(index) {
   heroBackgroundImages.splice(index, 1);
   renderHeroBgThumbnails();
+  isDirty = true;
 };
 
 function renderTeamCRUDList() {
@@ -627,6 +655,7 @@ function openStatModal(stat = null) {
     
     closeModal('modal-stat');
     renderStatsCRUDList();
+    isDirty = true;
     showToast('Staged stat card update. Remember to Save All Changes.');
   };
 }
@@ -643,6 +672,7 @@ window.deleteStat = function(id) {
   const sList = cmsData.content[curLang].stats;
   cmsData.content[curLang].stats = sList.filter(s => s.id !== id);
   renderStatsCRUDList();
+  isDirty = true;
   showToast('Stat card removed from staging.');
 };
 
@@ -753,6 +783,10 @@ function populateSEOTab() {
 function setupUploadZone(zoneId, fileInputId, urlFieldId, previewWrapId, previewImgId, previewUrlId) {
   const zone = document.getElementById(zoneId);
   const fileInput = document.getElementById(fileInputId);
+  if (!zone || !fileInput) return;
+  
+  if (zone.dataset.listenerAttached) return;
+  zone.dataset.listenerAttached = 'true';
   
   zone.addEventListener('click', (e) => {
     if (e.target !== fileInput) {
@@ -784,6 +818,7 @@ function setupUploadZone(zoneId, fileInputId, urlFieldId, previewWrapId, preview
   fileInput.addEventListener('change', () => {
     if (fileInput.files.length) {
       handleFilesUpload(fileInput.files, fileInput.multiple, urlFieldId, previewWrapId, previewImgId, previewUrlId);
+      fileInput.value = ''; // Reset input to allow choosing same file multiple times
     }
   });
 }
@@ -820,6 +855,7 @@ async function handleFilesUpload(files, isMultiple, urlFieldId, previewWrapId, p
       if (urlFieldId === 'hero-bg-src') {
         renderHeroBgThumbnails();
       }
+      isDirty = true;
     } else {
       showToast('All uploads failed. Please try again.', true);
     }
@@ -848,6 +884,7 @@ async function handleFilesUpload(files, isMultiple, urlFieldId, previewWrapId, p
         if (previewWrapId) document.getElementById(previewWrapId).style.display = 'flex';
         if (previewImgId) document.getElementById(previewImgId).src = data.fileUrl;
         if (previewUrlId) document.getElementById(previewUrlId).innerText = data.fileUrl;
+        isDirty = true;
       } else {
         throw new Error(data.error || 'Upload error');
       }
@@ -901,6 +938,7 @@ function openServiceModal(service = null) {
     
     closeModal('modal-service');
     renderServicesCRUDList();
+    isDirty = true;
     showToast('Service card updated in staging. Remember to Save All Changes.');
   };
 }
@@ -917,6 +955,7 @@ window.deleteService = function(id) {
   const sList = cmsData.content[curLang].services;
   cmsData.content[curLang].services = sList.filter(s => s.id !== id);
   renderServicesCRUDList();
+  isDirty = true;
   showToast('Service card deleted from staging.');
 };
 
@@ -985,6 +1024,7 @@ function openPortfolioModal(item = null) {
     
     closeModal('modal-portfolio');
     renderPortfolioCRUDList();
+    isDirty = true;
     showToast('Portfolio item updated in staging.');
   };
 }
@@ -1001,6 +1041,7 @@ window.deletePortfolioItem = function(id) {
   const pList = cmsData.content[curLang].portfolio;
   cmsData.content[curLang].portfolio = pList.filter(p => p.id !== id);
   renderPortfolioCRUDList();
+  isDirty = true;
   showToast('Portfolio product deleted from staging.');
 };
 
@@ -1056,6 +1097,7 @@ function openTeamModal(member = null) {
 
     closeModal('modal-team');
     renderTeamCRUDList();
+    isDirty = true;
     showToast('Team member updated in staging.');
   };
 }
@@ -1072,6 +1114,7 @@ window.deleteTeamMember = function(id) {
   const tList = cmsData.content[curLang].team;
   cmsData.content[curLang].team = tList.filter(t => t.id !== id);
   renderTeamCRUDList();
+  isDirty = true;
   showToast('Team member removed from staging.');
 };
 
@@ -1307,6 +1350,7 @@ function initDragAndDrop() {
       setTimeout(() => {
         if (dragItem) dragItem.classList.remove('dragging');
         dragItem = null;
+        isDirty = true;
       }, 0);
     });
     
@@ -1434,6 +1478,7 @@ function openBuyerModal(buyer = null) {
     
     closeModal('modal-buyer');
     renderBuyersCRUDList();
+    isDirty = true;
     showToast('Staged partner logo update. Remember to Save All Changes.');
   };
 }
@@ -1450,5 +1495,87 @@ window.deleteBuyer = function(id) {
   const bList = cmsData.content[curLang].buyers;
   cmsData.content[curLang].buyers = bList.filter(b => b.id !== id);
   renderBuyersCRUDList();
+  isDirty = true;
   showToast('Partner logo removed from staging.');
 };
+
+// Change trackers registering helper
+function setupChangeTrackers() {
+  const inputs = document.querySelectorAll('.admin-content input, .admin-content select, .admin-content textarea');
+  inputs.forEach(input => {
+    if (input.dataset.trackerAttached) return;
+    input.addEventListener('input', () => { isDirty = true; });
+    input.addEventListener('change', () => { isDirty = true; });
+    input.dataset.trackerAttached = 'true';
+  });
+}
+
+// Render logo dynamically on both login screen and dashboard
+function renderAdminLogos() {
+  if (!cmsData) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const header = cmsData.content[curLang].header;
+  
+  const loginText = document.getElementById('login-logo-text');
+  const loginImg = document.getElementById('login-logo-img');
+  const adminText = document.getElementById('admin-logo-text');
+  const adminImg = document.getElementById('admin-logo-img');
+  
+  if (header.logoType === 'image' && header.logoImg) {
+    // Show image on login screen
+    if (loginText) loginText.style.display = 'none';
+    if (loginImg) {
+      loginImg.src = header.logoImg;
+      loginImg.alt = header.logoText || 'Logo';
+      loginImg.style.display = 'block';
+    }
+    // Show image on admin sidebar
+    if (adminText) adminText.style.display = 'none';
+    if (adminImg) {
+      adminImg.src = header.logoImg;
+      adminImg.alt = header.logoText || 'Logo';
+      adminImg.style.display = 'inline-block';
+    }
+  } else {
+    // Show text on login screen
+    if (loginImg) loginImg.style.display = 'none';
+    if (loginText) {
+      loginText.innerText = header.logoText || 'Toga Tex BD';
+      loginText.style.display = 'block';
+    }
+    // Show text on admin sidebar
+    if (adminImg) adminImg.style.display = 'none';
+    if (adminText) {
+      adminText.innerText = header.logoText || 'Toga Tex BD';
+      adminText.style.display = 'inline-block';
+    }
+  }
+  
+  // Set favicon dynamically
+  applyAdminFavicon();
+}
+
+// Dynamically set the admin tab favicon
+function applyAdminFavicon() {
+  if (!cmsData) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const header = cmsData.content[curLang].header;
+  
+  // Remove all existing icon link tags to force browser to drop cached favicon
+  const existingFavicons = document.querySelectorAll("link[rel~='icon']");
+  existingFavicons.forEach(el => el.parentNode.removeChild(el));
+  
+  const faviconLink = document.createElement('link');
+  faviconLink.rel = 'icon';
+  
+  if (header.logoType === 'image' && header.logoImg) {
+    // Append unique query parameter to bust browser cached favicon on this port/host
+    faviconLink.href = header.logoImg + '?v=' + Date.now();
+    faviconLink.type = 'image/png';
+  } else {
+    faviconLink.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧵</text></svg>";
+    faviconLink.type = 'image/svg+xml';
+  }
+  
+  document.head.appendChild(faviconLink);
+}

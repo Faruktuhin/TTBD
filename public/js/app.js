@@ -51,6 +51,7 @@ async function initApp() {
       
       applyTheme(activeTheme);
       applySEOMetadata();
+      applyFavicon();
       renderLanguageOptions();
       renderPageContent();
       applyPageLayout();
@@ -156,7 +157,14 @@ function setupEventListeners() {
         throw new Error(resData.error || 'Server error');
       }
     } catch (err) {
-      showToast(currentLanguage === 'bn' ? 'বার্তা পাঠাতে ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Failed to send message. Please try again.', true);
+      const isBengali = currentLanguage === 'bn';
+      let errorMsg = err.message;
+      if (errorMsg === 'Server error' || errorMsg === 'Failed to save submission') {
+        errorMsg = isBengali ? 'বার্তা পাঠাতে ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Failed to send message. Please try again.';
+      } else if (errorMsg.includes('Failed to fetch')) {
+        errorMsg = isBengali ? 'নেটওয়ার্ক সংযোগ বিচ্ছিন্ন। দয়া করে আপনার ইন্টারনেট চেক করুন।' : 'Network error. Please check your internet connection.';
+      }
+      showToast(errorMsg, true);
     } finally {
       submitBtn.innerText = originalText;
       submitBtn.disabled = false;
@@ -516,6 +524,7 @@ function renderPageContent() {
   document.getElementById('footer-rights').innerText = langData.footer.rights;
   document.getElementById('footer-admin-btn').innerText = langData.footer.adminLinkText;
   document.getElementById('footer-year').innerText = new Date().getFullYear();
+  applyFavicon();
 }
 
 // Portfolio Grid Renderer
@@ -612,6 +621,30 @@ function handleCanvasBackground(themeName) {
   let width = canvas.width = canvas.offsetWidth;
   let height = canvas.height = canvas.offsetHeight;
 
+  // Mouse tracking variables
+  const mouse = {
+    x: null,
+    y: null,
+    radius: 150
+  };
+
+  const heroElement = document.getElementById('hero');
+  const handleMouseMove = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+  };
+
+  const handleMouseLeave = () => {
+    mouse.x = null;
+    mouse.y = null;
+  };
+
+  if (heroElement) {
+    heroElement.addEventListener('mousemove', handleMouseMove);
+    heroElement.addEventListener('mouseleave', handleMouseLeave);
+  }
+
   window.addEventListener('resize', () => {
     if (activeTheme === 'tech') {
       width = canvas.width = canvas.offsetWidth;
@@ -640,18 +673,36 @@ function handleCanvasBackground(themeName) {
     
     // Update and draw particles
     particles.forEach(p => {
+      // Gentle push away from mouse
+      if (mouse.x !== null && mouse.y !== null) {
+        const dx = p.x - mouse.x;
+        const dy = p.y - mouse.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < mouse.radius) {
+          const force = (mouse.radius - dist) / mouse.radius;
+          const angle = Math.atan2(dy, dx);
+          p.x += Math.cos(angle) * force * 2.5;
+          p.y += Math.sin(angle) * force * 2.5;
+        }
+      }
+
       p.x += p.vx;
       p.y += p.vy;
 
-      if (p.x < 0 || p.x > width) p.vx *= -1;
-      if (p.y < 0 || p.y > height) p.vy *= -1;
+      // Wrap around bounds properly
+      if (p.x < 0) { p.x = 0; p.vx *= -1; }
+      if (p.x > width) { p.x = width; p.vx *= -1; }
+      if (p.y < 0) { p.y = 0; p.vy *= -1; }
+      if (p.y > height) { p.y = height; p.vy *= -1; }
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // Draw connecting lines
+    // Draw connecting lines between particles
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = 'rgba(0, 242, 254, 0.08)';
     for (let i = 0; i < particleCount; i++) {
       for (let j = i + 1; j < particleCount; j++) {
         const dist = Math.hypot(particles[i].x - particles[j].x, particles[i].y - particles[j].y);
@@ -662,6 +713,21 @@ function handleCanvasBackground(themeName) {
           ctx.stroke();
         }
       }
+    }
+
+    // Draw connecting lines to mouse position
+    if (mouse.x !== null && mouse.y !== null) {
+      particles.forEach(p => {
+        const dist = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+        if (dist < mouse.radius) {
+          ctx.beginPath();
+          ctx.strokeStyle = `rgba(0, 242, 254, ${0.45 * (1 - dist / mouse.radius)})`;
+          ctx.lineWidth = 1;
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
+        }
+      });
     }
 
     animationFrameId = requestAnimationFrame(draw);
@@ -829,4 +895,29 @@ function setupStatsObserver() {
   }, observerOptions);
   
   observer.observe(statsGrid);
+}
+
+// Dynamically set the browser tab favicon
+function applyFavicon() {
+  if (!cmsData) return;
+  const curLang = cmsData.activeLanguage || 'en';
+  const header = cmsData.content[curLang].header;
+  
+  // Remove all existing icon link tags to force browser to drop cached favicon
+  const existingFavicons = document.querySelectorAll("link[rel~='icon']");
+  existingFavicons.forEach(el => el.parentNode.removeChild(el));
+  
+  const faviconLink = document.createElement('link');
+  faviconLink.rel = 'icon';
+  
+  if (header.logoType === 'image' && header.logoImg) {
+    // Append unique query parameter to bust browser cached favicon on this port/host
+    faviconLink.href = sanitizeURL(header.logoImg) + '?v=' + Date.now();
+    faviconLink.type = 'image/png';
+  } else {
+    faviconLink.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧵</text></svg>";
+    faviconLink.type = 'image/svg+xml';
+  }
+  
+  document.head.appendChild(faviconLink);
 }

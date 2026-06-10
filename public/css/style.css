@@ -297,6 +297,7 @@ main {
 /* Section Common */
 .section {
   padding: 6rem 2rem;
+  scroll-margin-top: 90px;
 }
 
 .section-container {
@@ -351,6 +352,7 @@ body.theme-tech .section-subtitle {
   justify-content: center;
   padding: 4rem 2rem;
   overflow: hidden;
+  scroll-margin-top: 90px;
 }
 
 .hero-overlay {
@@ -634,6 +636,23 @@ body.theme-tech .section-subtitle {
   letter-spacing: 1px;
 }
 
+.hero-section .stats-grid {
+  border-top: none;
+  margin-top: 3.5rem;
+  padding-top: 0;
+  max-width: 850px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.hero-section .stat-label {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body.theme-minimalist .hero-section .stat-label {
+  color: #666666;
+}
+
 /* Team Profiles */
 .team-container {
   margin-top: 6rem;
@@ -849,6 +868,7 @@ body.theme-tech .section-subtitle {
   box-shadow: var(--shadow);
   display: flex;
   gap: 1.5rem;
+  transition: var(--transition);
 }
 
 .contact-icon {
@@ -879,6 +899,7 @@ body.theme-tech .section-subtitle {
   border-radius: var(--radius);
   padding: 3rem;
   box-shadow: var(--shadow);
+  transition: var(--transition);
 }
 
 .contact-form {
@@ -967,6 +988,7 @@ footer.site-footer {
   color: #FFFFFF;
   padding: 4rem 2rem 2rem 2rem;
   border-top: var(--border-wt) solid var(--border);
+  transition: var(--transition);
 }
 
 .footer-container {
@@ -1655,6 +1677,9 @@ footer.site-footer {
   border-radius: 8px;
   width: 500px;
   max-width: 90%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
   overflow: hidden;
   transform: scale(0.9);
@@ -1695,6 +1720,8 @@ footer.site-footer {
 
 .admin-modal-body {
   padding: 2rem;
+  overflow-y: auto;
+  flex-grow: 1;
 }
 
 .admin-modal-footer {
