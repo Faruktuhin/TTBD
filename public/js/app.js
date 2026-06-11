@@ -43,10 +43,10 @@ async function initApp() {
   try {
     const response = await fetch('/api/content');
     if (!response.ok) throw new Error('Failed to load site configurations');
-    cmsData = await response.ok ? await response.json() : null;
+    cmsData = await response.json();
     
     if (cmsData) {
-      currentLanguage = cmsData.activeLanguage || 'en';
+      currentLanguage = localStorage.getItem('togatex_lang') || cmsData.activeLanguage || 'en';
       activeTheme = cmsData.activeTheme || 'corporate';
       
       applyTheme(activeTheme);
@@ -67,6 +67,20 @@ async function initApp() {
   } catch (err) {
     console.error('Initialization error:', err);
     showToast('Failed to load page content from server.', true);
+  } finally {
+    hideLoader();
+  }
+}
+
+// Fade out and remove the page preloader once hydrations are done
+function hideLoader() {
+  const loader = document.getElementById('page-preloader');
+  if (loader) {
+    loader.classList.add('fade-out');
+    // Remove the element completely after the transition ends (400ms transition time)
+    setTimeout(() => {
+      loader.remove();
+    }, 500);
   }
 }
 
@@ -110,20 +124,17 @@ function setupEventListeners() {
 
   // Language switcher selection
   const langSelect = document.getElementById('lang-selector');
-  langSelect.addEventListener('change', async (e) => {
+  langSelect.addEventListener('change', (e) => {
     currentLanguage = e.target.value;
-    cmsData.activeLanguage = currentLanguage;
-    renderPageContent();
+    localStorage.setItem('togatex_lang', currentLanguage);
     
-    // Save language choice to server database persistently
-    try {
-      await fetch('/api/content', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(cmsData)
-      });
-    } catch (err) {
-      console.warn('Could not save language selection preference globally.', err);
+    applyTheme(activeTheme);
+    renderPageContent();
+    applyPageLayout();
+    
+    // Re-initialize scroll animations on the new language blocks
+    if (cmsData && cmsData.interactivity && cmsData.interactivity.scrollAnimations) {
+      setupScrollReveal();
     }
   });
 
@@ -137,9 +148,15 @@ function setupEventListeners() {
     const subject = document.getElementById('form-subject').value;
     const message = document.getElementById('form-message').value;
     
+    const contactSection = (cmsData && cmsData.content[currentLanguage] && cmsData.content[currentLanguage].contactSection) || {};
+    const msgSending = contactSection.msgSending || 'Sending Inquiry...';
+    const msgSuccess = contactSection.msgSuccess || 'Your inquiry has been sent successfully!';
+    const msgError = contactSection.msgError || 'Failed to send message. Please try again.';
+    const msgNetworkError = contactSection.msgNetworkError || 'Network error. Please check your internet connection.';
+
     const submitBtn = document.getElementById('btn-submit');
     const originalText = submitBtn.innerText;
-    submitBtn.innerText = currentLanguage === 'bn' ? 'পাঠানো হচ্ছে...' : 'Sending Inquiry...';
+    submitBtn.innerText = msgSending;
     submitBtn.disabled = true;
 
     try {
@@ -151,18 +168,19 @@ function setupEventListeners() {
       
       const resData = await response.json();
       if (response.ok && resData.success) {
-        showToast(currentLanguage === 'bn' ? 'বার্তা সফলভাবে পাঠানো হয়েছে!' : 'Your inquiry has been sent successfully!');
+        showToast(msgSuccess);
         contactForm.reset();
       } else {
         throw new Error(resData.error || 'Server error');
       }
     } catch (err) {
-      const isBengali = currentLanguage === 'bn';
       let errorMsg = err.message;
       if (errorMsg === 'Server error' || errorMsg === 'Failed to save submission') {
-        errorMsg = isBengali ? 'বার্তা পাঠাতে ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Failed to send message. Please try again.';
+        errorMsg = msgError;
       } else if (errorMsg.includes('Failed to fetch')) {
-        errorMsg = isBengali ? 'নেটওয়ার্ক সংযোগ বিচ্ছিন্ন। দয়া করে আপনার ইন্টারনেট চেক করুন।' : 'Network error. Please check your internet connection.';
+        errorMsg = msgNetworkError;
+      } else {
+        errorMsg = msgError;
       }
       showToast(errorMsg, true);
     } finally {
@@ -288,8 +306,19 @@ function renderPageContent() {
   document.getElementById('nav-admin').innerText = langData.header.navAdmin;
 
   // Hero Section
-  document.getElementById('hero-headline').innerText = langData.hero.headline;
-  document.getElementById('hero-subtext').innerText = langData.hero.subtext;
+  const headlineEl = document.getElementById('hero-headline');
+  const subtextEl = document.getElementById('hero-subtext');
+  
+  if (headlineEl) {
+    headlineEl.innerText = langData.hero.headline;
+    headlineEl.style.fontSize = `${langData.hero.titleFontSize || (activeTheme === 'tech' ? '4.0' : '3.5')}rem`;
+  }
+  
+  if (subtextEl) {
+    subtextEl.innerText = langData.hero.subtext;
+    subtextEl.style.fontSize = `${langData.hero.subtextFontSize || '1.25'}rem`;
+  }
+  
   document.getElementById('hero-cta-text').innerText = langData.hero.ctaText;
   
   // Set hero overlay opacity
@@ -439,7 +468,7 @@ function renderPageContent() {
       btn.addEventListener('click', (e) => {
         document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        filterPortfolio(cat);
+        filterPortfolio(cat, idx);
       });
       filtersContainer.appendChild(btn);
     });
@@ -560,15 +589,14 @@ function renderPortfolioGrid(items) {
 }
 
 // Real-time grid filters
-function filterPortfolio(category) {
+function filterPortfolio(category, idx) {
   const items = document.querySelectorAll('.portfolio-item');
   items.forEach(item => {
-    // English categories are mapped to Bengali selection dynamically
     const itemCat = item.getAttribute('data-category').toLowerCase();
     const filterCat = category.toLowerCase();
     
-    // Match "All" or "সব", or exact match
-    if (filterCat === 'all' || filterCat === 'সব' || itemCat === filterCat) {
+    // Match index 0 ("All" equivalent), or exact match
+    if (idx === 0 || itemCat === filterCat) {
       item.style.display = 'block';
       setTimeout(() => item.style.opacity = '1', 50);
     } else {

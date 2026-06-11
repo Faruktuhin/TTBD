@@ -12,6 +12,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
 const CONTENT_FILE = path.join(DATA_DIR, 'content.json');
 const SUBMISSIONS_FILE = path.join(DATA_DIR, 'submissions.json');
+const CREDENTIALS_FILE = path.join(DATA_DIR, 'credentials.json');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, 'data-default');
 const DEFAULT_UPLOADS_DIR = path.join(__dirname, 'public', 'uploads-default');
@@ -56,6 +57,15 @@ try {
 // Ensure submissions file exists
 if (!fs.existsSync(SUBMISSIONS_FILE)) {
   fs.writeFileSync(SUBMISSIONS_FILE, JSON.stringify([], null, 2), 'utf-8');
+}
+
+// Ensure credentials file exists
+if (!fs.existsSync(CREDENTIALS_FILE)) {
+  const initialCreds = {
+    username: process.env.ADMIN_USERNAME || 'admin',
+    password: process.env.ADMIN_PASSWORD || 'admin123'
+  };
+  fs.writeFileSync(CREDENTIALS_FILE, JSON.stringify(initialCreds, null, 2), 'utf-8');
 }
 
 // In-memory token store (token -> { username, expiresAt })
@@ -235,6 +245,33 @@ function writeSubmissions(data) {
   }
 }
 
+// Helper to read credentials
+function readCredentials() {
+  try {
+    if (fs.existsSync(CREDENTIALS_FILE)) {
+      const data = fs.readFileSync(CREDENTIALS_FILE, 'utf-8');
+      return JSON.parse(data);
+    }
+  } catch (err) {
+    console.error('Error reading credentials file:', err);
+  }
+  return {
+    username: process.env.ADMIN_USERNAME || 'admin',
+    password: process.env.ADMIN_PASSWORD || 'admin123'
+  };
+}
+
+// Helper to write credentials
+function writeCredentials(creds) {
+  try {
+    fs.writeFileSync(CREDENTIALS_FILE, JSON.stringify(creds, null, 2), 'utf-8');
+    return true;
+  } catch (err) {
+    console.error('Error writing credentials file:', err);
+    return false;
+  }
+}
+
 // API Routes
 
 // 1. Get CMS Content
@@ -328,16 +365,43 @@ app.delete('/api/submissions/:id', authenticateAdmin, (req, res) => {
 // 6. Admin Login
 app.post('/api/admin/login', rateLimiter(loginLimiterStore, 5, 15 * 60 * 1000), (req, res) => {
   const { username, password } = req.body;
-  const expectedUser = process.env.ADMIN_USERNAME || 'admin';
-  const expectedPass = process.env.ADMIN_PASSWORD || 'admin123';
+  const creds = readCredentials();
   
-  if (username === expectedUser && password === expectedPass) {
+  if (username === creds.username && password === creds.password) {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + 2 * 60 * 60 * 1000; // 2 hours
     activeTokens.set(token, { username, expiresAt });
     res.json({ success: true, token: token });
   } else {
     res.status(401).json({ success: false, message: 'Invalid username or password' });
+  }
+});
+
+// GET Admin Username (to populate account settings form)
+app.get('/api/admin/username', authenticateAdmin, (req, res) => {
+  const creds = readCredentials();
+  res.json({ username: creds.username });
+});
+
+// Update Admin Credentials
+app.post('/api/admin/credentials', authenticateAdmin, (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username and password are required' });
+  }
+  if (username.trim().length < 3 || password.trim().length < 6) {
+    return res.status(400).json({ error: 'Username must be at least 3 characters and password at least 6 characters' });
+  }
+  
+  const success = writeCredentials({
+    username: username.trim(),
+    password: password.trim()
+  });
+  
+  if (success) {
+    res.json({ success: true, message: 'Credentials updated successfully' });
+  } else {
+    res.status(500).json({ error: 'Failed to save credentials' });
   }
 });
 

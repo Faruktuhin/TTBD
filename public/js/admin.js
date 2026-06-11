@@ -1,6 +1,7 @@
 let cmsData = null;
 let submissionsData = [];
 let activeTheme = 'corporate';
+let editingLang = 'en';
 let trafficChart = null;
 let categoriesChart = null;
 let heroBackgroundImages = [];
@@ -90,7 +91,7 @@ function setupLoginHandler() {
         errorMsg.style.display = 'none';
         checkSession();
       } else {
-        throw new Error(data.message || 'Invalid credentials');
+        throw new Error(data.error || data.message || 'Invalid credentials');
       }
     } catch (err) {
       errorMsg.style.display = 'block';
@@ -113,6 +114,10 @@ async function bootstrapDashboard() {
     const contentRes = await secureFetch('/api/content');
     if (!contentRes.ok) throw new Error('Could not fetch CMS configuration');
     cmsData = await contentRes.json();
+    
+    // Set active theme globally
+    activeTheme = cmsData.activeTheme || 'corporate';
+    populateEditingLangDropdown();
 
     // Render admin logo dynamically
     renderAdminLogos();
@@ -133,6 +138,7 @@ async function bootstrapDashboard() {
     populateNavbarTab();
     populateLayoutTab();
     populateBuyersTab();
+    populateAccountTab();
 
     // 5. Draw Charts
     renderAnalyticsCharts();
@@ -193,6 +199,231 @@ function setupTabs() {
 }
 
 // Save Full Configuration back to server database
+
+// Dynamically populate the editing language dropdown
+function populateEditingLangDropdown() {
+  const select = document.getElementById('admin-editing-lang');
+  if (!select) return;
+  select.innerHTML = '';
+  
+  const activeLangs = cmsData.languages;
+  const isEditingLangActive = activeLangs.some(l => l.code === editingLang);
+  if (!isEditingLangActive && activeLangs.length > 0) {
+    editingLang = activeLangs[0].code;
+  }
+  
+  activeLangs.forEach(l => {
+    const opt = document.createElement('option');
+    opt.value = l.code;
+    opt.innerText = l.name;
+    opt.style.backgroundColor = '#1E293B';
+    opt.style.color = '#FFFFFF';
+    if (l.code === editingLang) opt.selected = true;
+    select.appendChild(opt);
+  });
+  
+  if (!select.dataset.listenerAttached) {
+    select.addEventListener('change', (e) => {
+      const newLang = e.target.value;
+      if (newLang === editingLang) return;
+      
+      saveFormToMemory(editingLang);
+      editingLang = newLang;
+      
+      populateHeroAboutTab();
+      populateServicesTab();
+      populatePortfolioTab();
+      populateContactTab();
+      populateNavbarTab();
+      populateBuyersTab();
+      populateSEOTab();
+      
+      showToast(`Switched editing workspace to: ${cmsData.languages.find(l => l.code === editingLang).name}`);
+    });
+    select.dataset.listenerAttached = 'true';
+  }
+}
+
+// Save inputs of the currently edited language block
+function saveFormToMemory(lang) {
+  if (!cmsData || !cmsData.content || !cmsData.content[lang]) return;
+  const langBlock = cmsData.content[lang];
+
+  // Hero Section
+  langBlock.hero.headline = document.getElementById('hero-edit-headline').value;
+  langBlock.hero.subtext = document.getElementById('hero-edit-subtext').value;
+  langBlock.hero.ctaText = document.getElementById('hero-edit-cta-text').value;
+  langBlock.hero.ctaLink = document.getElementById('hero-edit-cta-link').value;
+  langBlock.hero.titleFontSize = document.getElementById('hero-title-size').value;
+  langBlock.hero.subtextFontSize = document.getElementById('hero-subtext-size').value;
+  langBlock.hero.backgroundType = document.getElementById('hero-bg-type').value;
+  langBlock.hero.backgroundImages = heroBackgroundImages;
+  langBlock.hero.backgroundSrc = heroBackgroundImages[0] || '';
+
+  // About Section
+  langBlock.aboutSection.title = document.getElementById('about-edit-title').value;
+  langBlock.aboutSection.subtitle = document.getElementById('about-edit-subtitle').value;
+  langBlock.aboutSection.storyTitle = document.getElementById('about-edit-story-title').value;
+  langBlock.aboutSection.storyContent = document.getElementById('about-edit-story-content').value;
+  
+  const previewAboutImg = document.getElementById('about-img-preview-url').innerText;
+  if (previewAboutImg) {
+    langBlock.aboutSection.aboutImage = previewAboutImg;
+  }
+
+  // Contact Info
+  langBlock.contactSection.phoneDetail = document.getElementById('contact-edit-phone').value;
+  langBlock.contactSection.emailDetail = document.getElementById('contact-edit-email').value;
+  langBlock.contactSection.addressDetail = document.getElementById('contact-edit-address').value;
+
+  // Navigation & Logo
+  langBlock.header.logoType = document.getElementById('logo-type').value;
+  langBlock.header.logoText = document.getElementById('logo-text-input').value;
+  langBlock.header.logoImg = document.getElementById('logo-image-url').value;
+  langBlock.header.logoHeight = document.getElementById('logo-height-input').value || '45';
+
+  langBlock.header.navHome = document.getElementById('nav-home-text').value;
+  langBlock.header.navHomeLink = document.getElementById('nav-home-link').value;
+  langBlock.header.navServices = document.getElementById('nav-services-text').value;
+  langBlock.header.navServicesLink = document.getElementById('nav-services-link').value;
+  langBlock.header.navAbout = document.getElementById('nav-about-text').value;
+  langBlock.header.navAboutLink = document.getElementById('nav-about-link').value;
+  langBlock.header.navPortfolio = document.getElementById('nav-portfolio-text').value;
+  langBlock.header.navPortfolioLink = document.getElementById('nav-portfolio-link').value;
+  langBlock.header.navContact = document.getElementById('nav-contact-text').value;
+  langBlock.header.navContactLink = document.getElementById('nav-contact-link').value;
+  langBlock.header.navAdmin = document.getElementById('nav-admin-text').value;
+
+  // Buyers Section
+  if (!langBlock.buyersSection) langBlock.buyersSection = {};
+  langBlock.buyersSection.title = document.getElementById('buyers-section-title-input').value;
+  langBlock.buyersSection.subtitle = document.getElementById('buyers-section-subtitle-input').value;
+}
+
+// Replicate language-independent fields to all language blocks
+function synchronizeLanguageIndependentFields(cmsData, sourceLang) {
+  const source = cmsData.content[sourceLang];
+  if (!source) return;
+
+  Object.keys(cmsData.content).forEach(lang => {
+    if (lang === sourceLang) return;
+    const target = cmsData.content[lang];
+    if (!target) return;
+
+    // 1. Navbar logo and settings
+    if (source.header && target.header) {
+      target.header.logoType = source.header.logoType;
+      target.header.logoImg = source.header.logoImg;
+      target.header.logoHeight = source.header.logoHeight;
+      target.header.logoText = source.header.logoText;
+      target.header.navHomeLink = source.header.navHomeLink;
+      target.header.navServicesLink = source.header.navServicesLink;
+      target.header.navAboutLink = source.header.navAboutLink;
+      target.header.navPortfolioLink = source.header.navPortfolioLink;
+      target.header.navContactLink = source.header.navContactLink;
+    }
+
+    // 2. Hero backgrounds and sizes
+    if (source.hero && target.hero) {
+      target.hero.backgroundType = source.hero.backgroundType;
+      target.hero.backgroundSrc = source.hero.backgroundSrc;
+      target.hero.backgroundImages = source.hero.backgroundImages || [];
+      target.hero.backgroundOverlay = source.hero.backgroundOverlay;
+      target.hero.titleFontSize = source.hero.titleFontSize;
+      target.hero.subtextFontSize = source.hero.subtextFontSize;
+      target.hero.ctaLink = source.hero.ctaLink;
+    }
+
+    // 3. About image
+    if (source.aboutSection && target.aboutSection) {
+      target.aboutSection.aboutImage = source.aboutSection.aboutImage;
+    }
+
+    // 4. Services list alignment
+    if (source.services && target.services) {
+      const newTargetServices = [];
+      source.services.forEach(srcS => {
+        const tgtS = target.services.find(s => s.id === srcS.id) || {};
+        newTargetServices.push({
+          id: srcS.id,
+          title: tgtS.title || srcS.title,
+          description: tgtS.description || srcS.description,
+          icon: srcS.icon
+        });
+      });
+      target.services = newTargetServices;
+    }
+
+    // 5. Stats list alignment
+    if (source.stats && target.stats) {
+      const newTargetStats = [];
+      source.stats.forEach(srcStat => {
+        const tgtStat = target.stats.find(s => s.id === srcStat.id) || {};
+        newTargetStats.push({
+          id: srcStat.id,
+          value: srcStat.value,
+          label: tgtStat.label || srcStat.label
+        });
+      });
+      target.stats = newTargetStats;
+    }
+
+    // 6. Team list alignment
+    if (source.team && target.team) {
+      const newTargetTeam = [];
+      source.team.forEach(srcT => {
+        const tgtT = target.team.find(t => t.id === srcT.id) || {};
+        newTargetTeam.push({
+          id: srcT.id,
+          name: tgtT.name || srcT.name,
+          role: tgtT.role || srcT.role,
+          image: srcT.image,
+          linkedin: srcT.linkedin,
+          email: srcT.email
+        });
+      });
+      target.team = newTargetTeam;
+    }
+
+    // 7. Portfolio list alignment
+    if (source.portfolio && target.portfolio) {
+      const newTargetPortfolio = [];
+      source.portfolio.forEach(srcP => {
+        const tgtP = target.portfolio.find(p => p.id === srcP.id) || {};
+        newTargetPortfolio.push({
+          id: srcP.id,
+          title: tgtP.title || srcP.title,
+          category: tgtP.category || srcP.category,
+          description: tgtP.description || srcP.description,
+          image: srcP.image,
+          link: srcP.link
+        });
+      });
+      target.portfolio = newTargetPortfolio;
+    }
+
+    // 8. Buyers list alignment
+    if (source.buyers && target.buyers) {
+      const newTargetBuyers = [];
+      source.buyers.forEach(srcB => {
+        const tgtB = target.buyers.find(b => b.id === srcB.id) || {};
+        newTargetBuyers.push({
+          id: srcB.id,
+          name: tgtB.name || srcB.name,
+          image: srcB.image
+        });
+      });
+      target.buyers = newTargetBuyers;
+    }
+
+    // 9. Contact details alignment
+    if (source.contactSection && target.contactSection) {
+      target.contactSection.phoneDetail = source.contactSection.phoneDetail;
+      target.contactSection.emailDetail = source.contactSection.emailDetail;
+    }
+  });
+}
+
 async function saveAllCMSChanges() {
   try {
     // Collect settings from Theme tab
@@ -221,64 +452,11 @@ async function saveAllCMSChanges() {
       settings.ui.borderWeight = document.getElementById('theme-border-weight').value;
     }
 
-    // Collect settings from Hero Section
-    // Since default structure is bilingual, we save edits to the CURRENT active language content block
-    const curLang = cmsData.activeLanguage || 'en';
-    const langBlock = cmsData.content[curLang];
+    // Save inputs of the currently edited language block
+    saveFormToMemory(editingLang);
 
-    langBlock.hero.headline = document.getElementById('hero-edit-headline').value;
-    langBlock.hero.subtext = document.getElementById('hero-edit-subtext').value;
-    langBlock.hero.ctaText = document.getElementById('hero-edit-cta-text').value;
-    langBlock.hero.ctaLink = document.getElementById('hero-edit-cta-link').value;
-    langBlock.hero.backgroundType = document.getElementById('hero-bg-type').value;
-    langBlock.hero.backgroundImages = heroBackgroundImages;
-    langBlock.hero.backgroundSrc = heroBackgroundImages[0] || '';
-
-    // Collect settings from About Section
-    langBlock.aboutSection.title = document.getElementById('about-edit-title').value;
-    langBlock.aboutSection.subtitle = document.getElementById('about-edit-subtitle').value;
-    langBlock.aboutSection.storyTitle = document.getElementById('about-edit-story-title').value;
-    langBlock.aboutSection.storyContent = document.getElementById('about-edit-story-content').value;
-    
-    const previewAboutImg = document.getElementById('about-img-preview-url').innerText;
-    if (previewAboutImg) {
-      langBlock.aboutSection.aboutImage = previewAboutImg;
-    }
-
-    // Stats are managed staging-side via CRUD operations, no scraping needed
-
-    // Collect Contact Info
-    langBlock.contactSection.phoneDetail = document.getElementById('contact-edit-phone').value;
-    langBlock.contactSection.emailDetail = document.getElementById('contact-edit-email').value;
-    langBlock.contactSection.addressDetail = document.getElementById('contact-edit-address').value;
-
-    // Collect settings from Navigation & Logo
-    langBlock.header.logoType = document.getElementById('logo-type').value;
-    langBlock.header.logoText = document.getElementById('logo-text-input').value;
-    langBlock.header.logoImg = document.getElementById('logo-image-url').value;
-    langBlock.header.logoHeight = document.getElementById('logo-height-input').value || '45';
-
-    langBlock.header.navHome = document.getElementById('nav-home-text').value;
-    langBlock.header.navHomeLink = document.getElementById('nav-home-link').value;
-
-    langBlock.header.navServices = document.getElementById('nav-services-text').value;
-    langBlock.header.navServicesLink = document.getElementById('nav-services-link').value;
-
-    langBlock.header.navAbout = document.getElementById('nav-about-text').value;
-    langBlock.header.navAboutLink = document.getElementById('nav-about-link').value;
-
-    langBlock.header.navPortfolio = document.getElementById('nav-portfolio-text').value;
-    langBlock.header.navPortfolioLink = document.getElementById('nav-portfolio-link').value;
-
-    langBlock.header.navContact = document.getElementById('nav-contact-text').value;
-    langBlock.header.navContactLink = document.getElementById('nav-contact-link').value;
-
-    langBlock.header.navAdmin = document.getElementById('nav-admin-text').value;
-
-    // Collect settings from Buyers & Partners
-    if (!langBlock.buyersSection) langBlock.buyersSection = {};
-    langBlock.buyersSection.title = document.getElementById('buyers-section-title-input').value;
-    langBlock.buyersSection.subtitle = document.getElementById('buyers-section-subtitle-input').value;
+    // Sync logo, images, layout structure, etc. across all languages
+    synchronizeLanguageIndependentFields(cmsData, editingLang);
 
     // Collect settings from Layout & Spacing
     const layoutItems = document.querySelectorAll('.layout-section-item');
@@ -309,17 +487,32 @@ async function saveAllCMSChanges() {
     cmsData.seo.metaKeywords = document.getElementById('seo-keywords-input').value;
     cmsData.seo.gaId = document.getElementById('seo-analytics-input').value;
 
-    // Collect language toggles
+    // Collect default language setting
     cmsData.activeLanguage = document.getElementById('lang-active-select').value;
     
-    // Enable/disable BN language
-    const bnIndex = cmsData.languages.findIndex(l => l.code === 'bn');
-    const isBnChecked = document.getElementById('lang-enable-bn').checked;
-    if (!isBnChecked && bnIndex > -1) {
-      cmsData.languages.splice(bnIndex, 1);
-    } else if (isBnChecked && bnIndex === -1) {
-      cmsData.languages.push({"code": "bn", "name": "বাংলা"});
-    }
+    // Enable/disable languages
+    const updateLanguageInList = (code, name, isChecked) => {
+      const idx = cmsData.languages.findIndex(l => l.code === code);
+      if (!isChecked && idx > -1) {
+        cmsData.languages.splice(idx, 1);
+      } else if (isChecked && idx === -1) {
+        cmsData.languages.push({ code, name });
+      }
+    };
+
+    updateLanguageInList('bn', 'বাংলা', document.getElementById('lang-enable-bn').checked);
+    updateLanguageInList('es', 'Español', document.getElementById('lang-enable-es').checked);
+    updateLanguageInList('da', 'Dansk', document.getElementById('lang-enable-da').checked);
+    updateLanguageInList('it', 'Italiano', document.getElementById('lang-enable-it').checked);
+    updateLanguageInList('pt', 'Português', document.getElementById('lang-enable-pt').checked);
+
+    // Initialize newly enabled languages
+    const targetLanguages = ['bn', 'es', 'da', 'it', 'pt'];
+    targetLanguages.forEach(code => {
+      if (cmsData.languages.some(l => l.code === code) && !cmsData.content[code]) {
+        cmsData.content[code] = JSON.parse(JSON.stringify(cmsData.content['en']));
+      }
+    });
 
     // Post data to server
     const response = await secureFetch('/api/content', {
@@ -332,7 +525,6 @@ async function saveAllCMSChanges() {
     if (response.ok && data.success) {
       showToast('CMS Configurations saved successfully!');
       isDirty = false;
-      // Re-bootstrap local items
       bootstrapDashboard();
     } else {
       throw new Error(data.error || 'Failed to save');
@@ -483,13 +675,21 @@ function fixHexColor(colorStr) {
 }
 
 function populateHeroAboutTab() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const langBlock = cmsData.content[curLang];
 
   document.getElementById('hero-edit-headline').value = langBlock.hero.headline;
   document.getElementById('hero-edit-subtext').value = langBlock.hero.subtext;
   document.getElementById('hero-edit-cta-text').value = langBlock.hero.ctaText;
   document.getElementById('hero-edit-cta-link').value = langBlock.hero.ctaLink;
+  
+  const titleSize = langBlock.hero.titleFontSize || (activeTheme === 'tech' ? '4.0' : '3.5');
+  const subtextSize = langBlock.hero.subtextFontSize || '1.25';
+  document.getElementById('hero-title-size').value = titleSize;
+  document.getElementById('hero-title-size-val').innerText = titleSize + 'rem';
+  document.getElementById('hero-subtext-size').value = subtextSize;
+  document.getElementById('hero-subtext-size-val').innerText = subtextSize + 'rem';
+
   document.getElementById('hero-bg-type').value = langBlock.hero.backgroundType || 'gradient';
   document.getElementById('hero-bg-src').value = langBlock.hero.backgroundSrc || '';
   
@@ -563,7 +763,7 @@ window.deleteHeroBgImage = function(index) {
 };
 
 function renderTeamCRUDList() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const teamList = cmsData.content[curLang].team || [];
   const wrap = document.getElementById('team-crud-list');
   wrap.innerHTML = '';
@@ -591,7 +791,7 @@ function renderTeamCRUDList() {
 }
 
 function renderStatsCRUDList() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const statsList = cmsData.content[curLang].stats || [];
   const wrap = document.getElementById('stats-crud-list');
   if (!wrap) return;
@@ -638,7 +838,7 @@ function openStatModal(stat = null) {
     
     if (!value || !label) return showToast('Please enter both value and label', true);
     
-    const curLang = cmsData.activeLanguage || 'en';
+    const curLang = editingLang;
     if (!cmsData.content[curLang].stats) {
       cmsData.content[curLang].stats = [];
     }
@@ -667,14 +867,14 @@ function openStatModal(stat = null) {
 }
 
 window.editStat = function(id) {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const stat = cmsData.content[curLang].stats.find(s => s.id === id);
   if (stat) openStatModal(stat);
 };
 
 window.deleteStat = function(id) {
   if (!confirm('Are you sure you want to delete this stat?')) return;
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const sList = cmsData.content[curLang].stats;
   cmsData.content[curLang].stats = sList.filter(s => s.id !== id);
   renderStatsCRUDList();
@@ -687,7 +887,7 @@ function populateServicesTab() {
 }
 
 function renderServicesCRUDList() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const servicesList = cmsData.content[curLang].services || [];
   const wrap = document.getElementById('services-crud-list');
   wrap.innerHTML = '';
@@ -715,7 +915,7 @@ function renderServicesCRUDList() {
 }
 
 function populatePortfolioTab() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const cats = cmsData.content[curLang].portfolioCategories || [];
   
   // Set categories text input
@@ -725,7 +925,7 @@ function populatePortfolioTab() {
 }
 
 function renderPortfolioCRUDList() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const portfolioList = cmsData.content[curLang].portfolio || [];
   const wrap = document.getElementById('portfolio-crud-list');
   wrap.innerHTML = '';
@@ -753,7 +953,7 @@ function renderPortfolioCRUDList() {
 }
 
 function populateContactTab() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const contact = cmsData.content[curLang].contactSection;
   
   document.getElementById('contact-edit-phone').value = contact.phoneDetail;
@@ -779,9 +979,70 @@ function populateSEOTab() {
     activeSelect.appendChild(opt);
   });
 
-  // Bengali enable status
+  // Bengali, Spanish, Danish, Italian, Portuguese enable status
   const hasBn = cmsData.languages.some(l => l.code === 'bn');
   document.getElementById('lang-enable-bn').checked = hasBn;
+
+  const hasEs = cmsData.languages.some(l => l.code === 'es');
+  document.getElementById('lang-enable-es').checked = hasEs;
+
+  const hasDa = cmsData.languages.some(l => l.code === 'da');
+  document.getElementById('lang-enable-da').checked = hasDa;
+
+  const hasIt = cmsData.languages.some(l => l.code === 'it');
+  document.getElementById('lang-enable-it').checked = hasIt;
+
+  const hasPt = cmsData.languages.some(l => l.code === 'pt');
+  document.getElementById('lang-enable-pt').checked = hasPt;
+}
+
+async function populateAccountTab() {
+  try {
+    const res = await secureFetch('/api/admin/username');
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById('account-username').value = data.username;
+    }
+  } catch (err) {
+    console.error('Failed to fetch admin username:', err);
+  }
+
+  const accountForm = document.getElementById('admin-account-form');
+  if (accountForm && !accountForm.dataset.listenerAttached) {
+    accountForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const username = document.getElementById('account-username').value.trim();
+      const password = document.getElementById('account-password').value;
+      const confirmPassword = document.getElementById('account-confirm-password').value;
+      
+      if (password !== confirmPassword) {
+        showToast('Passwords do not match!', true);
+        return;
+      }
+      
+      try {
+        const response = await secureFetch('/api/admin/credentials', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        if (response.ok && data.success) {
+          showToast('Admin credentials updated successfully!');
+          // Clear password fields
+          document.getElementById('account-password').value = '';
+          document.getElementById('account-confirm-password').value = '';
+        } else {
+          throw new Error(data.error || 'Failed to update credentials');
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    accountForm.dataset.listenerAttached = 'true';
+  }
 }
 
 // ----------------- File Upload Logic -----------------
@@ -948,7 +1209,7 @@ function openServiceModal(service = null) {
     
     if (!title || !description) return showToast('Please enter title and description', true);
     
-    const curLang = cmsData.activeLanguage || 'en';
+    const curLang = editingLang;
     const sList = cmsData.content[curLang].services;
     
     if (id) {
@@ -975,14 +1236,14 @@ function openServiceModal(service = null) {
 }
 
 window.editService = function(id) {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const service = cmsData.content[curLang].services.find(s => s.id === id);
   if (service) openServiceModal(service);
 };
 
 window.deleteService = function(id) {
   if (!confirm('Are you sure you want to delete this service?')) return;
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const sList = cmsData.content[curLang].services;
   cmsData.content[curLang].services = sList.filter(s => s.id !== id);
   renderServicesCRUDList();
@@ -997,7 +1258,7 @@ function openPortfolioModal(item = null) {
   catSelect.innerHTML = '';
   
   // Populate categories list dropdown
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const catsInput = document.getElementById('portfolio-categories-input').value;
   const cats = catsInput.split(',').map(c => c.trim()).filter(c => c.toLowerCase() !== 'all' && c.toLowerCase() !== 'সব');
   
@@ -1061,14 +1322,14 @@ function openPortfolioModal(item = null) {
 }
 
 window.editPortfolioItem = function(id) {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const item = cmsData.content[curLang].portfolio.find(p => p.id === id);
   if (item) openPortfolioModal(item);
 };
 
 window.deletePortfolioItem = function(id) {
   if (!confirm('Are you sure you want to delete this product?')) return;
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const pList = cmsData.content[curLang].portfolio;
   cmsData.content[curLang].portfolio = pList.filter(p => p.id !== id);
   renderPortfolioCRUDList();
@@ -1107,7 +1368,7 @@ function openTeamModal(member = null) {
 
     if (!name || !role) return showToast('Please supply name and role designation', true);
 
-    const curLang = cmsData.activeLanguage || 'en';
+    const curLang = editingLang;
     const tList = cmsData.content[curLang].team;
 
     if (id) {
@@ -1115,14 +1376,30 @@ function openTeamModal(member = null) {
       if (index > -1) {
         tList[index] = { id, name, role, linkedin, email, image };
       }
+      // Replicate image, email, and linkedin updates to all other languages
+      Object.keys(cmsData.content).forEach(lang => {
+        if (lang !== curLang) {
+          if (!cmsData.content[lang].team) cmsData.content[lang].team = [];
+          const otherList = cmsData.content[lang].team;
+          const otherIndex = otherList.findIndex(t => t.id === id);
+          if (otherIndex > -1) {
+            otherList[otherIndex].image = image;
+            otherList[otherIndex].email = email;
+            otherList[otherIndex].linkedin = linkedin;
+          } else {
+            otherList.push({ id, name, role, linkedin, email, image });
+          }
+        }
+      });
     } else {
-      tList.push({
-        id: 't_' + Date.now(),
-        name,
-        role,
-        linkedin,
-        email,
-        image
+      const newId = 't_' + Date.now();
+      tList.push({ id: newId, name, role, linkedin, email, image });
+      // Replicate new team member to all other languages
+      Object.keys(cmsData.content).forEach(lang => {
+        if (lang !== curLang) {
+          if (!cmsData.content[lang].team) cmsData.content[lang].team = [];
+          cmsData.content[lang].team.push({ id: newId, name, role, linkedin, email, image });
+        }
       });
     }
 
@@ -1134,16 +1411,22 @@ function openTeamModal(member = null) {
 }
 
 window.editTeamMember = function(id) {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const member = cmsData.content[curLang].team.find(t => t.id === id);
   if (member) openTeamModal(member);
 };
 
 window.deleteTeamMember = function(id) {
   if (!confirm('Are you sure you want to remove this team member?')) return;
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const tList = cmsData.content[curLang].team;
   cmsData.content[curLang].team = tList.filter(t => t.id !== id);
+  // Replicate deletion to all other languages
+  Object.keys(cmsData.content).forEach(lang => {
+    if (lang !== curLang && cmsData.content[lang].team) {
+      cmsData.content[lang].team = cmsData.content[lang].team.filter(t => t.id !== id);
+    }
+  });
   renderTeamCRUDList();
   isDirty = true;
   showToast('Team member removed from staging.');
@@ -1242,7 +1525,7 @@ function showToast(message, isError = false) {
 }
 
 function populateNavbarTab() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const header = cmsData.content[curLang].header;
 
   document.getElementById('logo-type').value = header.logoType || 'text';
@@ -1407,7 +1690,7 @@ function initDragAndDrop() {
 }
 
 function populateBuyersTab() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const langBlock = cmsData.content[curLang];
   if (!langBlock) return;
   
@@ -1425,7 +1708,7 @@ function populateBuyersTab() {
 }
 
 function renderBuyersCRUDList() {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const buyersList = cmsData.content[curLang].buyers || [];
   const wrap = document.getElementById('buyers-crud-list');
   if (!wrap) return;
@@ -1486,7 +1769,7 @@ function openBuyerModal(buyer = null) {
     if (!name) return showToast('Please enter partner name', true);
     if (!image) return showToast('Please upload or enter logo URL', true);
     
-    const curLang = cmsData.activeLanguage || 'en';
+    const curLang = editingLang;
     if (!cmsData.content[curLang].buyers) {
       cmsData.content[curLang].buyers = [];
     }
@@ -1515,14 +1798,14 @@ function openBuyerModal(buyer = null) {
 }
 
 window.editBuyer = function(id) {
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const buyer = cmsData.content[curLang].buyers.find(b => b.id === id);
   if (buyer) openBuyerModal(buyer);
 };
 
 window.deleteBuyer = function(id) {
   if (!confirm('Are you sure you want to delete this partner?')) return;
-  const curLang = cmsData.activeLanguage || 'en';
+  const curLang = editingLang;
   const bList = cmsData.content[curLang].buyers;
   cmsData.content[curLang].buyers = bList.filter(b => b.id !== id);
   renderBuyersCRUDList();
