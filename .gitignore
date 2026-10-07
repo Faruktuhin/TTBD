@@ -20,3 +20,6 @@ data/submissions.json
 # Dynamic User Uploads (persisted in volume mount)
 public/uploads/*
 !public/uploads/.gitkeep
+
+# Archives
+*.zip

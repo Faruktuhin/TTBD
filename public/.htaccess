@@ -1,0 +1,28 @@
+# TogatexBD - Apache / LiteSpeed Configuration for Hostinger Web Hosting
+
+Options -Indexes
+
+# Security Headers
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "DENY"
+    Header set X-XSS-Protection "1; mode=block"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+RewriteEngine On
+
+# Pass Authorization header to PHP
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+# Block direct web access to sensitive data folder
+RewriteRule ^data/ - [F,L]
+RewriteRule ^data-default/ - [F,L]
+
+# Route all API requests to api/index.php
+RewriteRule ^api/(.*)$ api/index.php [QSA,L]
+RewriteRule ^api$ api/index.php [QSA,L]
+
+# Default Directory Index
+DirectoryIndex index.html index.php
