@@ -1,0 +1,45 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.HOSTINGER_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -p ${{ secrets.HOSTINGER_PORT }} ${{ secrets.HOSTINGER_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Sync Web Files to Hostinger
+        run: |
+          # Rsync files from public/ into Hostinger public_html
+          # Exclude data/ so production CMS dynamic data and submissions are NEVER overwritten!
+          rsync -avz --no-perms --no-owner --no-group \
+            -e "ssh -p ${{ secrets.HOSTINGER_PORT }}" \
+            --exclude="data/" \
+            --exclude="data-default/" \
+            --exclude=".git/" \
+            --exclude="node_modules/" \
+            public/ ${{ secrets.HOSTINGER_USER }}@${{ secrets.HOSTINGER_HOST }}:${{ secrets.HOSTINGER_TARGET }}/
+
+      - name: Sync Fallback Templates
+        run: |
+          rsync -avz --no-perms --no-owner --no-group \
+            -e "ssh -p ${{ secrets.HOSTINGER_PORT }}" \
+            data-default/ ${{ secrets.HOSTINGER_USER }}@${{ secrets.HOSTINGER_HOST }}:${{ secrets.HOSTINGER_TARGET }}/data-default/ || true
+
+      - name: Ensure Server Permissions
+        run: |
+          ssh -p ${{ secrets.HOSTINGER_PORT }} ${{ secrets.HOSTINGER_USER }}@${{ secrets.HOSTINGER_HOST }} \
+            "chmod 755 ${{ secrets.HOSTINGER_TARGET }} && chmod -R 775 ${{ secrets.HOSTINGER_TARGET }}/data ${{ secrets.HOSTINGER_TARGET }}/uploads 2>/dev/null || true"

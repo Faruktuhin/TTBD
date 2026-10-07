@@ -21,5 +21,7 @@ data/submissions.json
 public/uploads/*
 !public/uploads/.gitkeep
 
-# Archives
+# Archives & Build Artifacts
 *.zip
+*.tar.gz
+dist_hostinger/

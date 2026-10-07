@@ -10,6 +10,15 @@
   <meta name="keywords" id="seo-keywords" content="togatexbd, garments buying house, apparel sourcing bangladesh, clothing manufacturers">
   <link rel="icon" type="image/x-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧵</text></svg>">
 
+  <!-- Resource Hints & Font Preconnect -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Outfit:wght@300;400;500;600;700&family=Sora:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+
+  <!-- Preload Critical LCP Assets -->
+  <link rel="preload" as="image" href="/uploads/about_hero.jpg" fetchpriority="high">
+  <link rel="preload" as="fetch" href="/api/content" crossorigin>
+
   <!-- Core Stylesheet -->
   <link rel="stylesheet" href="/css/style.css">
 
@@ -168,7 +177,7 @@
           </div>
           
           <div class="about-image-wrapper scroll-reveal">
-            <img src="/uploads/about_hero.jpg" alt="Apparel Sourcing & Manufacturing" id="about-image" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=800'">
+            <img src="/uploads/about_hero.jpg" alt="Apparel Sourcing & Manufacturing" id="about-image" width="800" height="500" loading="eager" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=800'">
           </div>
         </div>
 
@@ -348,6 +357,6 @@
   <div id="toast-message" class="toast-msg">Action performed successfully!</div>
 
   <!-- Client Application Logic -->
-  <script src="/js/app.js"></script>
+  <script src="/js/app.js" defer></script>
 </body>
 </html>

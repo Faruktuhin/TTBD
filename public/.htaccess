@@ -1,28 +1,104 @@
-# TogatexBD - Apache / LiteSpeed Configuration for Hostinger Web Hosting
+# TogatexBD - Optimized Apache / LiteSpeed Configuration for Hostinger Web Hosting
 
 Options -Indexes
 
-# Security Headers
-<IfModule mod_headers.c>
-    Header set X-Content-Type-Options "nosniff"
-    Header set X-Frame-Options "DENY"
-    Header set X-XSS-Protection "1; mode=block"
-    Header set Referrer-Policy "strict-origin-when-cross-origin"
+# ----------------------------------------------------------------------
+# 1. Canonical Redirects: Force HTTPS & non-WWW in a single 301 hop
+# ----------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Redirect www.togatexbd.com to https://togatexbd.com
+    RewriteCond %{HTTP_HOST} ^www\.togatexbd\.com$ [NC]
+    RewriteRule ^(.*)$ https://togatexbd.com/$1 [R=301,L]
+
+    # Redirect HTTP to HTTPS
+    RewriteCond %{HTTPS} off
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Pass Authorization header to PHP
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+    # Block direct web access to sensitive data and config directories
+    RewriteRule ^data/ - [F,L]
+    RewriteRule ^data-default/ - [F,L]
+
+    # Route all API requests to api/index.php
+    RewriteRule ^api/(.*)$ api/index.php [QSA,L]
+    RewriteRule ^api$ api/index.php [QSA,L]
 </IfModule>
-
-RewriteEngine On
-
-# Pass Authorization header to PHP
-RewriteCond %{HTTP:Authorization} ^(.*)
-RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
-
-# Block direct web access to sensitive data folder
-RewriteRule ^data/ - [F,L]
-RewriteRule ^data-default/ - [F,L]
-
-# Route all API requests to api/index.php
-RewriteRule ^api/(.*)$ api/index.php [QSA,L]
-RewriteRule ^api$ api/index.php [QSA,L]
 
 # Default Directory Index
 DirectoryIndex index.html index.php
+
+# ----------------------------------------------------------------------
+# 2. GZIP / Deflate Compression
+# ----------------------------------------------------------------------
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css
+    AddOutputFilterByType DEFLATE application/javascript text/javascript application/x-javascript
+    AddOutputFilterByType DEFLATE application/json application/xml application/xhtml+xml
+    AddOutputFilterByType DEFLATE image/svg+xml image/x-icon
+    AddOutputFilterByType DEFLATE font/ttf font/otf font/woff font/woff2 application/vnd.ms-fontobject
+</IfModule>
+
+# ----------------------------------------------------------------------
+# 3. Browser Caching Lifetimes (mod_expires & mod_headers)
+# ----------------------------------------------------------------------
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresDefault "access plus 1 month"
+
+    # HTML and JSON: Immediate revalidation (never stale dynamic content)
+    ExpiresByType text/html "access plus 0 seconds"
+    ExpiresByType application/json "access plus 0 seconds"
+
+    # CSS & JavaScript: 1 month
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
+    ExpiresByType text/javascript "access plus 1 month"
+
+    # Media & Images: 1 year (immutable caching)
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/jpg "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 year"
+    ExpiresByType image/gif "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+
+    # Web Fonts: 1 year
+    ExpiresByType font/ttf "access plus 1 year"
+    ExpiresByType font/otf "access plus 1 year"
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType application/font-woff "access plus 1 year"
+    ExpiresByType application/font-woff2 "access plus 1 year"
+</IfModule>
+
+# ----------------------------------------------------------------------
+# 4. Cache-Control & Security Headers
+# ----------------------------------------------------------------------
+<IfModule mod_headers.c>
+    # Security Headers
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set X-XSS-Protection "1; mode=block"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+
+    # Static Assets Cache-Control (1 year)
+    <FilesMatch "\.(ico|jpe?g|png|gif|webp|svg|woff2?|ttf|otf|eot)$">
+        Header set Cache-Control "max-age=31536000, public, immutable"
+    </FilesMatch>
+
+    # CSS and JS Cache-Control (1 month)
+    <FilesMatch "\.(css|js)$">
+        Header set Cache-Control "max-age=2592000, public"
+    </FilesMatch>
+
+    # Dynamic HTML and PHP: do not cache in browser
+    <FilesMatch "\.(html|php)$">
+        Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
+    </FilesMatch>
+</IfModule>

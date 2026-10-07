@@ -342,6 +342,40 @@ if ($method === 'POST' && $path === 'upload') {
     $targetPath = $UPLOADS_DIR . '/' . $uniqueName;
     
     if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+        // Auto-optimize uploaded images with GD if available
+        if (extension_loaded('gd') && in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
+            $img = null;
+            if ($ext === 'jpg' || $ext === 'jpeg') $img = @imagecreatefromjpeg($targetPath);
+            elseif ($ext === 'png') $img = @imagecreatefrompng($targetPath);
+            elseif ($ext === 'webp') $img = @imagecreatefromwebp($targetPath);
+            
+            if ($img) {
+                $w = imagesx($img);
+                $h = imagesy($img);
+                if ($w > 1920) {
+                    $newW = 1920;
+                    $newH = (int)($h * (1920 / $w));
+                    $scaled = imagecreatetruecolor($newW, $newH);
+                    if ($ext === 'png' || $ext === 'webp') {
+                        imagealphablending($scaled, false);
+                        imagesavealpha($scaled, true);
+                    }
+                    imagecopyresampled($scaled, $img, 0, 0, 0, 0, $newW, $newH, $w, $h);
+                    imagedestroy($img);
+                    $img = $scaled;
+                }
+                if ($ext === 'jpg' || $ext === 'jpeg') {
+                    imagejpeg($img, $targetPath, 84);
+                } elseif ($ext === 'png') {
+                    imagealphablending($img, false);
+                    imagesavealpha($img, true);
+                    imagepng($img, $targetPath, 8);
+                } elseif ($ext === 'webp') {
+                    imagewebp($img, $targetPath, 84);
+                }
+                imagedestroy($img);
+            }
+        }
         sendJson(['success' => true, 'fileUrl' => '/uploads/' . $uniqueName]);
     } else {
         sendJson(['error' => 'Failed to save uploaded file'], 500);

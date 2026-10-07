@@ -34,6 +34,8 @@ const SVGIcons = {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Safety timeout: ensure preloader never blocks the user longer than 1.8s
+  setTimeout(hideLoader, 1800);
   initApp();
   setupEventListeners();
 });
@@ -434,7 +436,7 @@ function renderPageContent() {
       card.className = 'team-card scroll-reveal';
       card.innerHTML = `
         <div class="team-image">
-          <img src="${sanitizeURL(t.image)}" alt="${escapeHTML(t.name)}" onerror="this.src='https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=400'">
+          <img src="${sanitizeURL(t.image)}" alt="${escapeHTML(t.name)}" width="400" height="450" loading="lazy" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=400'">
         </div>
         <div class="team-info">
           <h4 class="team-name">${escapeHTML(t.name)}</h4>
@@ -575,7 +577,7 @@ function renderPortfolioGrid(items) {
 
       gridItem.innerHTML = `
         <div class="portfolio-img-wrapper">
-          <img src="${sanitizeURL(imgSrc)}" alt="${escapeHTML(item.title)}" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600'">
+          <img src="${sanitizeURL(imgSrc)}" alt="${escapeHTML(item.title)}" width="600" height="400" loading="lazy" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600'">
           <div class="portfolio-overlay">
             <span class="portfolio-cat">${escapeHTML(item.category)}</span>
             <h4 class="portfolio-title-text">${escapeHTML(item.title)}</h4>
