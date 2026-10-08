@@ -93,9 +93,9 @@ Once started, the application will be hosted locally at:
 *   **Admin Dashboard**: [http://localhost:3000/admin.html](http://localhost:3000/admin.html)
 
 ### Administrative Credentials
-To access the Admin Panel, enter the following default credentials:
+Access to the Admin Panel (`/admin.html`) is restricted to authorized personnel:
 *   **Username**: `admin`
-*   **Password**: `admin123`
+*   **Password**: Configured in secure environment credentials (`data/credentials.json`)
 
 ---
 
@@ -132,6 +132,10 @@ These changes are applied dynamically on the client without requiring server com
 
 ---
 
-## 🛡️ License
+## 🛡️ License & Copyright
 
-This project is open-source. Feel free to copy, modify, and distribute it.
+**All rights reserved. Copyright © 2026 Toga Tex BD ([togatexbd.com](https://togatexbd.com)).**
+
+This software, source code, design, digital assets, and documentation are strictly **proprietary and confidential**. 
+
+This is **NOT** an open-source project. No part of this repository or its assets may be copied, cloned, reproduced, modified, distributed, published, sublicensed, or used in any manner without prior explicit written permission from Toga Tex BD.

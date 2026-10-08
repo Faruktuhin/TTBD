@@ -1,7 +1,10 @@
 {
   "name": "togatexbd-cms",
   "version": "1.0.0",
-  "description": "Modular CMS Corporate Website inspired by Togatex BD",
+  "description": "Modular CMS Corporate Website for Toga Tex BD",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Toga Tex BD",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
