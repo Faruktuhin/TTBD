@@ -16,6 +16,7 @@ Thumbs.db
 # Dynamic CMS Data (persisted in volume mount)
 data/content.json
 data/submissions.json
+data/analytics.json
 
 # Dynamic User Uploads (persisted in volume mount)
 public/uploads/*

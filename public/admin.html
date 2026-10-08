@@ -128,31 +128,31 @@
         <section class="admin-panel active" id="panel-dashboard">
           <div class="analytics-grid">
             <div class="analytics-card">
-              <div class="analytics-lbl">Total Visits (Monthly)</div>
-              <div class="analytics-val">12,480</div>
-              <div class="analytics-trend trend-up">▲ +14.2% <span style="color:#94A3B8; font-weight:normal;">vs last month</span></div>
+              <div class="analytics-lbl">Total Page Views</div>
+              <div class="analytics-val" id="analytics-total-views">--</div>
+              <div class="analytics-trend trend-up" id="views-subtext">● Live tracked visits</div>
             </div>
             <div class="analytics-card">
-              <div class="analytics-lbl">Avg. Time On Site</div>
-              <div class="analytics-val">2m 45s</div>
-              <div class="analytics-trend trend-up">▲ +4.8% <span style="color:#94A3B8; font-weight:normal;">scroll rate</span></div>
+              <div class="analytics-lbl">Unique Visitors</div>
+              <div class="analytics-val" id="analytics-unique-visitors">--</div>
+              <div class="analytics-trend trend-up" id="visitors-subtext">● Distinct devices</div>
             </div>
             <div class="analytics-card">
               <div class="analytics-lbl">Form Inquiries</div>
               <div class="analytics-val" id="analytics-submissions-count">0</div>
-              <div class="analytics-trend trend-up" id="submissions-trend">▲ New inquiries <span style="color:#94A3B8; font-weight:normal;">received</span></div>
+              <div class="analytics-trend trend-up" id="submissions-trend">● Received via contact form</div>
             </div>
             <div class="analytics-card">
-              <div class="analytics-lbl">Bounce Rate</div>
-              <div class="analytics-val">38.4%</div>
-              <div class="analytics-trend trend-down">▼ -2.1% <span style="color:#94A3B8; font-weight:normal;">lower bounce</span></div>
+              <div class="analytics-lbl">Portfolio Catalog</div>
+              <div class="analytics-val" id="analytics-portfolio-count">--</div>
+              <div class="analytics-trend trend-up" id="portfolio-subtext">● Active items in catalog</div>
             </div>
           </div>
           
           <div class="analytics-charts-grid">
             <div class="admin-card">
               <div class="admin-card-header">
-                <div class="admin-card-title">Traffic & Visitors Trend</div>
+                <div class="admin-card-title">Traffic & Visitors Trend (Last 7 Days)</div>
               </div>
               <div class="chart-holder">
                 <canvas id="trafficChart"></canvas>
@@ -161,7 +161,7 @@
             
             <div class="admin-card">
               <div class="admin-card-header">
-                <div class="admin-card-title">Top Product Interest</div>
+                <div class="admin-card-title">Portfolio Products by Category</div>
               </div>
               <div class="chart-holder">
                 <canvas id="categoriesChart"></canvas>

@@ -38,7 +38,29 @@ document.addEventListener('DOMContentLoaded', () => {
   setTimeout(hideLoader, 1800);
   initApp();
   setupEventListeners();
+  trackVisit();
 });
+
+// Lightweight privacy-safe visitor telemetry
+function trackVisit() {
+  try {
+    const payload = JSON.stringify({
+      path: window.location.pathname || '/',
+      referrer: document.referrer || '',
+      width: window.innerWidth || 1024
+    });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/api/track', payload);
+    } else {
+      fetch('/api/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+    }
+  } catch (e) {}
+}
 
 // Load configuration and bootstrap UI
 async function initApp() {

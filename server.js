@@ -13,6 +13,7 @@ const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
 const CONTENT_FILE = path.join(DATA_DIR, 'content.json');
 const SUBMISSIONS_FILE = path.join(DATA_DIR, 'submissions.json');
 const CREDENTIALS_FILE = path.join(DATA_DIR, 'credentials.json');
+const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.json');
 
 const DEFAULT_DATA_DIR = path.join(__dirname, 'data-default');
 const DEFAULT_UPLOADS_DIR = path.join(__dirname, 'public', 'uploads-default');
@@ -420,6 +421,111 @@ app.post('/api/upload', authenticateAdmin, (req, res) => {
     
     const fileUrl = `/uploads/${req.file.filename}`;
     res.json({ success: true, fileUrl: fileUrl });
+  });
+});
+
+// Analytics tracking helper
+function recordPageView(req) {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
+    const hash = crypto.createHash('sha256').update(ip + today + 'ttbd_salt').digest('hex').slice(0, 12);
+    const ua = (req.headers['user-agent'] || '').toLowerCase();
+    const isMobile = /mobile|android|iphone|ipad|tablet/i.test(ua);
+
+    let analytics = {
+      totalViews: 0,
+      dailyStats: {},
+      devices: { desktop: 0, mobile: 0 },
+      lastUpdated: new Date().toISOString()
+    };
+
+    if (fs.existsSync(ANALYTICS_FILE)) {
+      try {
+        analytics = JSON.parse(fs.readFileSync(ANALYTICS_FILE, 'utf-8'));
+      } catch (e) {}
+    }
+
+    analytics.totalViews = (analytics.totalViews || 0) + 1;
+    if (!analytics.dailyStats[today]) {
+      analytics.dailyStats[today] = { views: 0, visitors: [] };
+    }
+    analytics.dailyStats[today].views = (analytics.dailyStats[today].views || 0) + 1;
+
+    if (!Array.isArray(analytics.dailyStats[today].visitors)) {
+      analytics.dailyStats[today].visitors = [];
+    }
+    if (!analytics.dailyStats[today].visitors.includes(hash)) {
+      analytics.dailyStats[today].visitors.push(hash);
+    }
+
+    if (!analytics.devices) analytics.devices = { desktop: 0, mobile: 0 };
+    if (isMobile) {
+      analytics.devices.mobile = (analytics.devices.mobile || 0) + 1;
+    } else {
+      analytics.devices.desktop = (analytics.devices.desktop || 0) + 1;
+    }
+
+    analytics.lastUpdated = new Date().toISOString();
+    fs.writeFileSync(ANALYTICS_FILE, JSON.stringify(analytics, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Analytics tracking error:', err);
+  }
+}
+
+// 8. Public Pageview Tracking
+app.post('/api/track', (req, res) => {
+  recordPageView(req);
+  res.json({ success: true });
+});
+
+// 9. Admin Live Analytics Endpoint
+app.get('/api/analytics', authenticateAdmin, (req, res) => {
+  let analytics = {
+    totalViews: 0,
+    dailyStats: {},
+    devices: { desktop: 0, mobile: 0 },
+    lastUpdated: new Date().toISOString()
+  };
+
+  if (fs.existsSync(ANALYTICS_FILE)) {
+    try {
+      analytics = JSON.parse(fs.readFileSync(ANALYTICS_FILE, 'utf-8'));
+    } catch (e) {}
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const todayViews = analytics.dailyStats[today] ? analytics.dailyStats[today].views : 0;
+  const todayVisitors = analytics.dailyStats[today] ? (analytics.dailyStats[today].visitors || []).length : 0;
+
+  const allVisitors = new Set();
+  Object.values(analytics.dailyStats || {}).forEach(day => {
+    (day.visitors || []).forEach(v => allVisitors.add(v));
+  });
+
+  const dailyTrend = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const stat = analytics.dailyStats[dateStr] || { views: 0, visitors: [] };
+    dailyTrend.push({
+      date: dateStr,
+      label: label,
+      views: stat.views || 0,
+      visitors: (stat.visitors || []).length
+    });
+  }
+
+  res.json({
+    totalViews: analytics.totalViews || 0,
+    totalVisitors: allVisitors.size,
+    todayViews: todayViews,
+    todayVisitors: todayVisitors,
+    devices: analytics.devices || { desktop: 0, mobile: 0 },
+    dailyTrend: dailyTrend,
+    lastUpdated: analytics.lastUpdated || new Date().toISOString()
   });
 });
 

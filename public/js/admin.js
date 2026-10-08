@@ -141,7 +141,7 @@ async function bootstrapDashboard() {
     populateAccountTab();
 
     // 5. Draw Charts
-    renderAnalyticsCharts();
+    await loadDashboardAnalytics();
 
     // 6. Setup general click handlers
     document.getElementById('btn-save-all-cms').addEventListener('click', saveAllCMSChanges);
@@ -194,6 +194,10 @@ function setupTabs() {
       item.classList.add('active');
       document.getElementById(`panel-${tabId}`).classList.add('active');
       titleHeader.innerText = item.querySelector('button').innerText.trim();
+
+      if (tabId === 'dashboard') {
+        loadDashboardAnalytics();
+      }
     });
   });
 }
@@ -1436,58 +1440,183 @@ window.closeModal = function(id) {
   document.getElementById(id).classList.remove('show');
 };
 
-// ----------------- Draw Graphs & Charts -----------------
+// ----------------- Draw Graphs & Charts -----// ----------------- Real Analytics & Dynamic Charts -----------------
+
+let liveAnalyticsData = null;
+
+async function loadDashboardAnalytics() {
+  const token = localStorage.getItem('togatex_admin_token');
+  if (token) {
+    try {
+      const res = await secureFetch('/api/analytics');
+      if (res && res.ok) {
+        liveAnalyticsData = await res.json();
+      }
+    } catch (err) {
+      console.warn('Could not fetch analytics:', err);
+    }
+  }
+
+  updateDashboardKPIs();
+  renderAnalyticsCharts();
+}
+
+function updateDashboardKPIs() {
+  // 1. Total Real Page Views
+  const viewsEl = document.getElementById('analytics-total-views');
+  if (viewsEl) {
+    const totalViews = liveAnalyticsData ? (liveAnalyticsData.totalViews || 0) : 0;
+    viewsEl.innerText = Number(totalViews).toLocaleString();
+  }
+
+  // 2. Total Unique Visitors
+  const visitorsEl = document.getElementById('analytics-unique-visitors');
+  if (visitorsEl) {
+    const totalVisitors = liveAnalyticsData ? (liveAnalyticsData.totalVisitors || 0) : 0;
+    visitorsEl.innerText = Number(totalVisitors).toLocaleString();
+  }
+
+  // 3. Contact Inquiries (from submissions.json)
+  const submissionsEl = document.getElementById('analytics-submissions-count');
+  const submissionsTrend = document.getElementById('submissions-trend');
+  if (submissionsEl) {
+    const subCount = Array.isArray(submissionsData) ? submissionsData.length : 0;
+    submissionsEl.innerText = Number(subCount).toLocaleString();
+    if (submissionsTrend) {
+      submissionsTrend.innerText = subCount === 1 ? '● 1 active submission' : `● ${subCount} active submissions`;
+    }
+  }
+
+  // 4. Published Portfolio Items (from active CMS content)
+  const portfolioEl = document.getElementById('analytics-portfolio-count');
+  const portfolioSubtext = document.getElementById('portfolio-subtext');
+  if (portfolioEl && cmsData) {
+    const lang = editingLang || cmsData.activeLanguage || 'en';
+    const items = (cmsData.content && cmsData.content[lang] && cmsData.content[lang].portfolio) || [];
+    portfolioEl.innerText = `${items.length} Products`;
+
+    const catSet = new Set(items.map(i => i.category || 'General'));
+    if (portfolioSubtext) {
+      portfolioSubtext.innerText = `● Across ${catSet.size} categories`;
+    }
+  }
+}
 
 function renderAnalyticsCharts() {
   const trafficCanvas = document.getElementById('trafficChart');
   const catCanvas = document.getElementById('categoriesChart');
+  if (!trafficCanvas || !catCanvas) return;
 
-  if (trafficChart) trafficChart.destroy();
-  if (categoriesChart) categoriesChart.destroy();
+  if (trafficChart) {
+    try { trafficChart.destroy(); } catch (e) {}
+  }
+  if (categoriesChart) {
+    try { categoriesChart.destroy(); } catch (e) {}
+  }
 
-  // Visitor trend line chart
+  // 1. Real Visitor Trend Line Chart (Last 7 Days)
+  let labels = [];
+  let viewsData = [];
+  let visitorsData = [];
+
+  if (liveAnalyticsData && Array.isArray(liveAnalyticsData.dailyTrend) && liveAnalyticsData.dailyTrend.length > 0) {
+    labels = liveAnalyticsData.dailyTrend.map(d => d.label);
+    viewsData = liveAnalyticsData.dailyTrend.map(d => d.views);
+    visitorsData = liveAnalyticsData.dailyTrend.map(d => d.visitors);
+  } else {
+    // 7-day fallback labels
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+      viewsData.push(0);
+      visitorsData.push(0);
+    }
+  }
+
   trafficChart = new Chart(trafficCanvas, {
     type: 'line',
     data: {
-      labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+      labels: labels,
       datasets: [{
-        label: 'Monthly Unique Visitors',
-        data: [1500, 2200, 1900, 3100, 2800, 3400],
-        borderColor: '#38BDF8',
-        backgroundColor: 'rgba(56, 189, 248, 0.1)',
-        tension: 0.3,
-        fill: true
-      }, {
         label: 'Page Views',
-        data: [4000, 5800, 5200, 8900, 7600, 9280],
+        data: viewsData,
+        borderColor: '#38BDF8',
+        backgroundColor: 'rgba(56, 189, 248, 0.12)',
+        tension: 0.35,
+        fill: true,
+        pointBackgroundColor: '#38BDF8',
+        pointRadius: 4,
+        pointHoverRadius: 6
+      }, {
+        label: 'Unique Visitors',
+        data: visitorsData,
         borderColor: '#A855F7',
-        backgroundColor: 'rgba(168, 85, 247, 0.05)',
-        tension: 0.3,
-        fill: false
+        backgroundColor: 'rgba(168, 85, 247, 0.08)',
+        tension: 0.35,
+        fill: false,
+        pointBackgroundColor: '#A855F7',
+        pointRadius: 4,
+        pointHoverRadius: 6
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { labels: { color: '#94A3B8' } }
+        legend: { labels: { color: '#94A3B8' } },
+        tooltip: {
+          backgroundColor: '#1E293B',
+          titleColor: '#FFFFFF',
+          bodyColor: '#E2E8F0',
+          borderColor: '#475569',
+          borderWidth: 1
+        }
       },
       scales: {
-        x: { grid: { color: '#334155' }, ticks: { color: '#94A3B8' } },
-        y: { grid: { color: '#334155' }, ticks: { color: '#94A3B8' } }
+        x: { 
+          grid: { color: 'rgba(51, 65, 85, 0.5)' }, 
+          ticks: { color: '#94A3B8' } 
+        },
+        y: { 
+          beginAtZero: true,
+          grid: { color: 'rgba(51, 65, 85, 0.5)' }, 
+          ticks: { 
+            color: '#94A3B8',
+            precision: 0
+          } 
+        }
       }
     }
   });
 
-  // Categories interest doughnut chart
+  // 2. Real Portfolio Categories Doughnut Chart (Dynamic from CMS)
+  const lang = editingLang || (cmsData && cmsData.activeLanguage) || 'en';
+  const portfolioItems = (cmsData && cmsData.content && cmsData.content[lang] && cmsData.content[lang].portfolio) || [];
+  
+  const categoryCounts = {};
+  portfolioItems.forEach(item => {
+    const cat = (item.category || 'Uncategorized').trim();
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+  });
+
+  const catLabels = Object.keys(categoryCounts);
+  const catData = Object.values(categoryCounts);
+
+  const colors = [
+    '#38BDF8', '#34D399', '#FBBF24', '#F87171',
+    '#A855F7', '#EC4899', '#6366F1', '#14B8A6'
+  ];
+
   categoriesChart = new Chart(catCanvas, {
     type: 'doughnut',
     data: {
-      labels: ['Knitwear', 'Denim', 'Woven', 'Sweater'],
+      labels: catLabels.length > 0 ? catLabels : ['Empty Catalog'],
       datasets: [{
-        data: [45, 25, 18, 12],
-        backgroundColor: ['#38BDF8', '#34D399', '#FBBF24', '#F87171'],
-        borderWidth: 0
+        data: catData.length > 0 ? catData : [1],
+        backgroundColor: catLabels.length > 0 ? colors.slice(0, catLabels.length) : ['#475569'],
+        borderWidth: 2,
+        borderColor: '#1E293B'
       }]
     },
     options: {
@@ -1496,7 +1625,17 @@ function renderAnalyticsCharts() {
       plugins: {
         legend: {
           position: 'right',
-          labels: { color: '#94A3B8' }
+          labels: { color: '#94A3B8', boxWidth: 14 }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const count = context.raw || 0;
+              const total = catData.reduce((a, b) => a + b, 0);
+              const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+              return ` ${context.label}: ${count} item${count > 1 ? 's' : ''} (${pct}%)`;
+            }
+          }
         }
       }
     }

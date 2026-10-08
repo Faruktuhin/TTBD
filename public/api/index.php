@@ -30,6 +30,7 @@ $CONTENT_FILE = $DATA_DIR . '/content.json';
 $SUBMISSIONS_FILE = $DATA_DIR . '/submissions.json';
 $CREDENTIALS_FILE = $DATA_DIR . '/credentials.json';
 $SESSIONS_FILE = $DATA_DIR . '/sessions.json';
+$ANALYTICS_FILE = $DATA_DIR . '/analytics.json';
 
 // Initialize default content if missing
 if (!file_exists($CONTENT_FILE)) {
@@ -142,6 +143,67 @@ function verifyAuth() {
     return $sessions[$token]['username'];
 }
 
+// Analytics tracking helper
+function recordPageView($pagePath = '/') {
+    global $ANALYTICS_FILE;
+    try {
+        $today = date('Y-m-d');
+        $ip = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $hash = substr(hash('sha256', $ip . $today . 'ttbd_analytics_salt'), 0, 12);
+        
+        $isMobile = false;
+        $ua = strtolower($_SERVER['HTTP_USER_AGENT'] ?? '');
+        if (preg_match('/(mobile|android|iphone|ipad|tablet)/i', $ua)) {
+            $isMobile = true;
+        }
+
+        $analytics = [
+            'totalViews' => 0,
+            'dailyStats' => [],
+            'devices' => ['desktop' => 0, 'mobile' => 0],
+            'lastUpdated' => date('c')
+        ];
+
+        if (file_exists($ANALYTICS_FILE)) {
+            $analytics = json_decode(file_get_contents($ANALYTICS_FILE), true) ?: $analytics;
+        }
+
+        $analytics['totalViews'] = ($analytics['totalViews'] ?? 0) + 1;
+
+        if (!isset($analytics['dailyStats'][$today])) {
+            $analytics['dailyStats'][$today] = ['views' => 0, 'visitors' => []];
+        }
+        $analytics['dailyStats'][$today]['views'] = ($analytics['dailyStats'][$today]['views'] ?? 0) + 1;
+
+        if (!isset($analytics['dailyStats'][$today]['visitors']) || !is_array($analytics['dailyStats'][$today]['visitors'])) {
+            $analytics['dailyStats'][$today]['visitors'] = [];
+        }
+        if (!in_array($hash, $analytics['dailyStats'][$today]['visitors'])) {
+            $analytics['dailyStats'][$today]['visitors'][] = $hash;
+        }
+
+        if (!isset($analytics['devices'])) {
+            $analytics['devices'] = ['desktop' => 0, 'mobile' => 0];
+        }
+        if ($isMobile) {
+            $analytics['devices']['mobile'] = ($analytics['devices']['mobile'] ?? 0) + 1;
+        } else {
+            $analytics['devices']['desktop'] = ($analytics['devices']['desktop'] ?? 0) + 1;
+        }
+
+        // Keep last 30 days
+        if (count($analytics['dailyStats']) > 30) {
+            ksort($analytics['dailyStats']);
+            $analytics['dailyStats'] = array_slice($analytics['dailyStats'], -30, null, true);
+        }
+
+        $analytics['lastUpdated'] = date('c');
+        file_put_contents($ANALYTICS_FILE, json_encode($analytics, JSON_PRETTY_PRINT));
+    } catch (Exception $e) {
+        // Silently catch tracking errors so content serving never fails
+    }
+}
+
 // Request Routing
 $method = $_SERVER['REQUEST_METHOD'];
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -153,6 +215,7 @@ $path = trim($path, '/');
 
 // 1. GET /api/content
 if ($method === 'GET' && $path === 'content') {
+    recordPageView('/');
     if (file_exists($CONTENT_FILE)) {
         $content = json_decode(file_get_contents($CONTENT_FILE), true);
         sendJson($content);
@@ -380,6 +443,65 @@ if ($method === 'POST' && $path === 'upload') {
     } else {
         sendJson(['error' => 'Failed to save uploaded file'], 500);
     }
+}
+
+// 10. POST /api/track (Public pageview tracking)
+if ($method === 'POST' && $path === 'track') {
+    $input = getJsonInput();
+    recordPageView($input['path'] ?? '/');
+    sendJson(['success' => true]);
+}
+
+// 11. GET /api/analytics (Admin live statistics)
+if ($method === 'GET' && $path === 'analytics') {
+    verifyAuth();
+    $analytics = [
+        'totalViews' => 0,
+        'dailyStats' => [],
+        'devices' => ['desktop' => 0, 'mobile' => 0],
+        'lastUpdated' => date('c')
+    ];
+    if (file_exists($ANALYTICS_FILE)) {
+        $analytics = json_decode(file_get_contents($ANALYTICS_FILE), true) ?: $analytics;
+    }
+
+    $today = date('Y-m-d');
+    $todayViews = $analytics['dailyStats'][$today]['views'] ?? 0;
+    $todayVisitors = count($analytics['dailyStats'][$today]['visitors'] ?? []);
+
+    // Count all distinct unique visitors across all tracked days
+    $allVisitors = [];
+    foreach (($analytics['dailyStats'] ?? []) as $day => $data) {
+        foreach (($data['visitors'] ?? []) as $v) {
+            $allVisitors[$v] = true;
+        }
+    }
+    $totalUnique = count($allVisitors);
+
+    // Build 7-day trend
+    $dailyTrend = [];
+    for ($i = 6; $i >= 0; $i--) {
+        $d = date('Y-m-d', strtotime("-$i days"));
+        $label = date('M j', strtotime($d));
+        $views = $analytics['dailyStats'][$d]['views'] ?? 0;
+        $visitors = count($analytics['dailyStats'][$d]['visitors'] ?? []);
+        $dailyTrend[] = [
+            'date' => $d,
+            'label' => $label,
+            'views' => $views,
+            'visitors' => $visitors
+        ];
+    }
+
+    sendJson([
+        'totalViews' => $analytics['totalViews'] ?? 0,
+        'totalVisitors' => $totalUnique,
+        'todayViews' => $todayViews,
+        'todayVisitors' => $todayVisitors,
+        'devices' => $analytics['devices'] ?? ['desktop' => 0, 'mobile' => 0],
+        'dailyTrend' => $dailyTrend,
+        'lastUpdated' => $analytics['lastUpdated'] ?? date('c')
+    ]);
 }
 
 // 404 for unhandled API routes
