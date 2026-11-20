@@ -353,6 +353,30 @@
     </div>
   </footer>
 
+  <!-- Portfolio Product Lightbox Modal -->
+  <div id="portfolio-lightbox" class="lightbox-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="lightbox-backdrop" id="lightbox-backdrop"></div>
+    <div class="lightbox-dialog">
+      <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close modal">&times;</button>
+      <div class="lightbox-body">
+        <div class="lightbox-image-wrap">
+          <img id="lightbox-img" src="" alt="Product Preview">
+        </div>
+        <div class="lightbox-details">
+          <span id="lightbox-cat" class="lightbox-cat">Category</span>
+          <h3 id="lightbox-title" class="lightbox-title">Product Name</h3>
+          <p id="lightbox-desc" class="lightbox-desc">Product Description</p>
+          <div class="lightbox-actions">
+            <button type="button" id="lightbox-inquire-btn" class="btn btn-primary lightbox-inquire-btn">
+              <span>Inquire About This Product</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast-message" class="toast-msg">Action performed successfully!</div>
 

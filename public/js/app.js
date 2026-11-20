@@ -110,6 +110,8 @@ function hideLoader() {
 
 // Event bindings
 function setupEventListeners() {
+  setupPortfolioLightbox();
+
   // Sticky header scroll listener
   const header = document.getElementById('site-header');
   window.addEventListener('scroll', () => {
@@ -590,6 +592,9 @@ function renderPortfolioGrid(items) {
       const gridItem = document.createElement('div');
       gridItem.className = 'portfolio-item scroll-reveal';
       gridItem.setAttribute('data-category', item.category);
+      gridItem.setAttribute('role', 'button');
+      gridItem.setAttribute('tabindex', '0');
+      gridItem.setAttribute('aria-label', `View details for ${item.title}`);
       
       // Fallback unsplash image maps for first loads
       let imgSrc = item.image;
@@ -607,9 +612,86 @@ function renderPortfolioGrid(items) {
           </div>
         </div>
       `;
+
+      gridItem.addEventListener('click', () => {
+        openPortfolioLightbox(item, imgSrc);
+      });
+
+      gridItem.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openPortfolioLightbox(item, imgSrc);
+        }
+      });
+
       grid.appendChild(gridItem);
     });
   }
+}
+
+// Portfolio Lightbox Modal Logic
+function openPortfolioLightbox(item, imgSrc) {
+  const modal = document.getElementById('portfolio-lightbox');
+  const imgEl = document.getElementById('lightbox-img');
+  const catEl = document.getElementById('lightbox-cat');
+  const titleEl = document.getElementById('lightbox-title');
+  const descEl = document.getElementById('lightbox-desc');
+  const inquireBtn = document.getElementById('lightbox-inquire-btn');
+  
+  if (!modal || !item) return;
+
+  if (imgEl) {
+    imgEl.src = sanitizeURL(imgSrc);
+    imgEl.alt = item.title || 'Product Preview';
+  }
+  if (catEl) catEl.innerText = item.category || '';
+  if (titleEl) titleEl.innerText = item.title || '';
+  if (descEl) descEl.innerText = item.description || '';
+
+  if (inquireBtn) {
+    inquireBtn.onclick = () => {
+      closePortfolioLightbox();
+      const contactSection = document.getElementById('contact');
+      if (contactSection) {
+        contactSection.scrollIntoView({ behavior: 'smooth' });
+      }
+      const subjectInput = document.getElementById('form-subject');
+      if (subjectInput) {
+        subjectInput.value = `Inquiry: ${item.title} (${item.category})`;
+      }
+      const messageInput = document.getElementById('form-message');
+      if (messageInput) {
+        setTimeout(() => messageInput.focus(), 600);
+      }
+    };
+  }
+
+  modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+}
+
+function closePortfolioLightbox() {
+  const modal = document.getElementById('portfolio-lightbox');
+  if (!modal) return;
+  modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+}
+
+function setupPortfolioLightbox() {
+  const modal = document.getElementById('portfolio-lightbox');
+  const backdrop = document.getElementById('lightbox-backdrop');
+  const closeBtn = document.getElementById('lightbox-close');
+
+  if (backdrop) backdrop.addEventListener('click', closePortfolioLightbox);
+  if (closeBtn) closeBtn.addEventListener('click', closePortfolioLightbox);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal && modal.classList.contains('active')) {
+      closePortfolioLightbox();
+    }
+  });
 }
 
 // Real-time grid filters
