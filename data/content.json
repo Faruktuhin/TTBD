@@ -252,16 +252,15 @@
       },
       "portfolioCategories": [
         "All",
-        "Knitwear",
-        "Woven",
-        "Denim",
-        "Sweater"
+        "MEN’S",
+        "LADIES",
+        "KID’S"
       ],
       "portfolio": [
         {
           "id": "p1",
           "title": "Premium Organic Cotton Polo",
-          "category": "Knitwear",
+          "category": "MEN’S",
           "description": "100% organic combed cotton polo shirt with customized print.",
           "image": "/uploads/file-1794741641257-710675605.jpeg",
           "link": "#"
@@ -269,7 +268,7 @@
         {
           "id": "p_1795177816094",
           "title": "Overcoat",
-          "category": "Knitwear",
+          "category": "MEN’S",
           "description": "Men's Overcoat",
           "image": "/uploads/file-1795180043077-540758413.jpg",
           "link": "#"

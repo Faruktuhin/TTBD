@@ -298,6 +298,18 @@ function saveFormToMemory(lang) {
   langBlock.header.navContactLink = document.getElementById('nav-contact-link').value;
   langBlock.header.navAdmin = document.getElementById('nav-admin-text').value;
 
+  // Portfolio Categories
+  const portfolioCatsInput = document.getElementById('portfolio-categories-input');
+  if (portfolioCatsInput) {
+    const parsedCats = portfolioCatsInput.value
+      .split(',')
+      .map(c => c.trim())
+      .filter(Boolean);
+    if (parsedCats.length > 0) {
+      langBlock.portfolioCategories = parsedCats;
+    }
+  }
+
   // Buyers Section
   if (!langBlock.buyersSection) langBlock.buyersSection = {};
   langBlock.buyersSection.title = document.getElementById('buyers-section-title-input').value;
@@ -389,7 +401,10 @@ function synchronizeLanguageIndependentFields(cmsData, sourceLang) {
       target.team = newTargetTeam;
     }
 
-    // 7. Portfolio list alignment
+    // 7. Portfolio list & categories alignment
+    if (source.portfolioCategories && Array.isArray(source.portfolioCategories)) {
+      target.portfolioCategories = [...source.portfolioCategories];
+    }
     if (source.portfolio && target.portfolio) {
       const newTargetPortfolio = [];
       source.portfolio.forEach(srcP => {
@@ -397,7 +412,7 @@ function synchronizeLanguageIndependentFields(cmsData, sourceLang) {
         newTargetPortfolio.push({
           id: srcP.id,
           title: tgtP.title || srcP.title,
-          category: tgtP.category || srcP.category,
+          category: srcP.category,
           description: tgtP.description || srcP.description,
           image: srcP.image,
           link: srcP.link
@@ -918,13 +933,176 @@ function renderServicesCRUDList() {
   document.getElementById('btn-add-service').onclick = () => openServiceModal();
 }
 
+const CORE_PORTFOLIO_CATEGORIES = ['MEN’S', 'LADIES', 'KID’S'];
+
+const DEFAULT_PORTFOLIO_DROPDOWNS = {
+  productNames: [
+    'Premium Organic Cotton Polo',
+    'Overcoat',
+    'T-Shirt',
+    'Polo Shirt',
+    'Denim Jeans',
+    'Hoodie',
+    'Sweater',
+    'Jacket',
+    'Casual Shirt',
+    'Trousers',
+    'Dress'
+  ],
+  categories: ['MEN’S', 'LADIES', 'KID’S'],
+  specifications: [
+    '100% organic combed cotton polo shirt with customized print.',
+    'Men’s Overcoat',
+    '100% Organic Combed Cotton, 180 GSM',
+    '100% Cotton Single Jersey, 160 GSM',
+    '98% Cotton 2% Elastane Stretch Denim, 12 oz',
+    '80% Cotton 20% Polyester Fleece, 300 GSM',
+    '100% Merino Wool Knit, 12GG'
+  ]
+};
+
+function normalizePortfolioCategory(cat) {
+  const raw = (cat || '').trim();
+  if (!raw) return '';
+  const cleaned = raw.toLowerCase().replace(/[’'`]/g, "'");
+  if (cleaned === "men's" || cleaned === 'mens' || cleaned === 'men') return 'MEN’S';
+  if (cleaned === 'ladies' || cleaned === 'lady' || cleaned === "women's" || cleaned === 'womens' || cleaned === 'women') return 'LADIES';
+  if (cleaned === "kid's" || cleaned === 'kids' || cleaned === 'kid' || cleaned === 'children') return 'KID’S';
+  return raw;
+}
+
+function detectCategoryFromText(text) {
+  const str = (text || '').trim();
+  if (!str) return null;
+  if (/\b(kid['’]?s?|child(ren)?|baby|infant|toddler|junior)\b/i.test(str)) return 'KID’S';
+  if (/\b(lad(y|ies)|wom[ae]n['’]?s?|female|girl['’]?s?)\b/i.test(str)) return 'LADIES';
+  if (/\b(m[ae]n['’]?s?|male|boy['’]?s?|gents?)\b/i.test(str)) return 'MEN’S';
+  return null;
+}
+
+function dedupeStrings(arr) {
+  const seen = new Set();
+  const out = [];
+  (arr || []).forEach(v => {
+    const trimmed = (v || '').trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(trimmed);
+    }
+  });
+  return out;
+}
+
+function ensurePortfolioDropdownOptions() {
+  if (!cmsData) return { productNames: [], categories: [...CORE_PORTFOLIO_CATEGORIES], specifications: [] };
+  const curLang = editingLang;
+  const langBlock = (cmsData.content && cmsData.content[curLang]) || {};
+  const portfolioList = langBlock.portfolio || [];
+
+  if (!cmsData.portfolioDropdownOptions || typeof cmsData.portfolioDropdownOptions !== 'object') {
+    cmsData.portfolioDropdownOptions = {
+      productNames: dedupeStrings([
+        ...portfolioList.map(p => p.title),
+        ...DEFAULT_PORTFOLIO_DROPDOWNS.productNames
+      ]),
+      categories: [...CORE_PORTFOLIO_CATEGORIES],
+      specifications: dedupeStrings([
+        ...portfolioList.map(p => p.description),
+        ...DEFAULT_PORTFOLIO_DROPDOWNS.specifications
+      ])
+    };
+  }
+
+  const opts = cmsData.portfolioDropdownOptions;
+  if (!Array.isArray(opts.productNames)) opts.productNames = [...DEFAULT_PORTFOLIO_DROPDOWNS.productNames];
+  if (!Array.isArray(opts.categories) || opts.categories.length === 0) opts.categories = [...CORE_PORTFOLIO_CATEGORIES];
+  if (!Array.isArray(opts.specifications)) opts.specifications = [...DEFAULT_PORTFOLIO_DROPDOWNS.specifications];
+
+  // Normalize category names and ensure core categories exist if none of them were explicitly deleted
+  opts.categories = dedupeStrings(opts.categories.map(normalizePortfolioCategory));
+
+  // Ensure any existing portfolio product values are available in the automatic dropdowns
+  opts.productNames = dedupeStrings([...opts.productNames, ...portfolioList.map(p => p.title)]);
+  opts.specifications = dedupeStrings([...opts.specifications, ...portfolioList.map(p => p.description)]);
+
+  return opts;
+}
+
+function syncPortfolioCategoriesToInput() {
+  const curLang = editingLang;
+  const opts = ensurePortfolioDropdownOptions();
+  const langBlock = cmsData.content[curLang];
+  const existingCats = langBlock.portfolioCategories || [];
+  const allLabel = existingCats.find(c => c.toLowerCase() === 'all' || c === 'সব') || 'All';
+  const merged = dedupeStrings([allLabel, ...opts.categories]);
+  langBlock.portfolioCategories = merged;
+  const input = document.getElementById('portfolio-categories-input');
+  if (input) {
+    input.value = merged.join(', ');
+  }
+}
+
+function resolveProductCategory(port, activeCategories) {
+  const normalizedCat = normalizePortfolioCategory(port.category);
+  const exactActive = activeCategories.find(c => c.toLowerCase() === normalizedCat.toLowerCase());
+  if (exactActive) return exactActive;
+
+  // Automatically place under MEN’S / LADIES / KID’S if detected from title or description
+  const detected = detectCategoryFromText(`${port.title || ''} ${port.description || ''}`);
+  if (detected) {
+    const matchedDetected = activeCategories.find(c => c.toLowerCase() === detected.toLowerCase());
+    if (matchedDetected) return matchedDetected;
+  }
+
+  return normalizedCat || 'Uncategorized';
+}
+
 function populatePortfolioTab() {
   const curLang = editingLang;
-  const cats = cmsData.content[curLang].portfolioCategories || [];
-  
+  const langBlock = cmsData.content[curLang];
+  const opts = ensurePortfolioDropdownOptions();
+
+  // Merge any custom non-legacy categories from content.json with MEN’S, LADIES, KID’S
+  const rawCats = (langBlock.portfolioCategories || []).map(c => c.trim()).filter(Boolean);
+  const nonAllRaw = rawCats.filter(c => c.toLowerCase() !== 'all' && c !== 'সব');
+  const hasCore = nonAllRaw.some(c => CORE_PORTFOLIO_CATEGORIES.includes(normalizePortfolioCategory(c)));
+  if (!hasCore) {
+    // Upgrade legacy default list to MEN’S, LADIES, KID’S
+    const allLabel = rawCats.find(c => c.toLowerCase() === 'all' || c === 'সব') || 'All';
+    langBlock.portfolioCategories = [allLabel, ...opts.categories];
+  } else {
+    opts.categories = dedupeStrings(nonAllRaw.map(normalizePortfolioCategory));
+    const allLabel = rawCats.find(c => c.toLowerCase() === 'all' || c === 'সব') || 'All';
+    langBlock.portfolioCategories = dedupeStrings([allLabel, ...opts.categories]);
+  }
+
   // Set categories text input
-  document.getElementById('portfolio-categories-input').value = cats.join(', ');
-  
+  const catInput = document.getElementById('portfolio-categories-input');
+  catInput.value = langBlock.portfolioCategories.join(', ');
+
+  if (!catInput.dataset.portfolioListenerAttached) {
+    catInput.addEventListener('change', () => {
+      const parsed = catInput.value
+        .split(',')
+        .map(c => c.trim())
+        .filter(Boolean);
+      const nonAll = dedupeStrings(
+        parsed
+          .filter(c => c.toLowerCase() !== 'all' && c !== 'সব')
+          .map(normalizePortfolioCategory)
+      );
+      if (nonAll.length > 0) {
+        ensurePortfolioDropdownOptions().categories = nonAll;
+      }
+      cmsData.content[editingLang].portfolioCategories = parsed.length > 0 ? parsed : ['All', ...CORE_PORTFOLIO_CATEGORIES];
+      renderPortfolioCRUDList();
+      isDirty = true;
+    });
+    catInput.dataset.portfolioListenerAttached = 'true';
+  }
+
   renderPortfolioCRUDList();
 }
 
@@ -932,26 +1110,103 @@ function renderPortfolioCRUDList() {
   const curLang = editingLang;
   const portfolioList = cmsData.content[curLang].portfolio || [];
   const wrap = document.getElementById('portfolio-crud-list');
+  if (!wrap) return;
   wrap.innerHTML = '';
-  
+
+  const opts = ensurePortfolioDropdownOptions();
+  // Ensure MEN’S, LADIES, KID’S appear in order first, followed by any custom categories
+  const orderedCategories = dedupeStrings([
+    ...CORE_PORTFOLIO_CATEGORIES.filter(c => opts.categories.some(oc => oc.toLowerCase() === c.toLowerCase())),
+    ...opts.categories
+  ]);
+  const displayCategories = orderedCategories.length > 0 ? orderedCategories : [...CORE_PORTFOLIO_CATEGORIES];
+
+  // Automatically group products under their matching category
+  const grouped = new Map();
+  displayCategories.forEach(cat => grouped.set(cat, []));
+  const uncategorized = [];
+
   portfolioList.forEach(port => {
+    const resolved = resolveProductCategory(port, displayCategories);
+    if (grouped.has(resolved)) {
+      // Automatically keep product's category aligned if it was auto-matched to MEN’S / LADIES / KID’S
+      if (CORE_PORTFOLIO_CATEGORIES.includes(resolved) && normalizePortfolioCategory(port.category) !== resolved) {
+        port.category = resolved;
+      }
+      grouped.get(resolved).push(port);
+    } else {
+      uncategorized.push(port);
+    }
+  });
+
+  const renderProductRow = (port) => {
     const item = document.createElement('div');
     item.className = 'crud-item';
     item.innerHTML = `
       <div class="crud-info">
-        <img class="crud-thumb" src="${port.image}" alt="${port.title}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
+        <img class="crud-thumb" src="${port.image}" alt="${escapeHTML(port.title)}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
         <div class="crud-details">
           <h4>${escapeHTML(port.title)}</h4>
-          <p>${escapeHTML(port.category)} - ${escapeHTML(port.description)}</p>
+          <p>${escapeHTML(port.description)}</p>
         </div>
       </div>
       <div class="crud-actions">
-        <button class="btn-edit-crud" onclick="editPortfolioItem('${port.id}')">Edit</button>
-        <button class="btn-delete-crud" onclick="deletePortfolioItem('${port.id}')">Delete</button>
+        <button type="button" class="btn-symbol btn-symbol-edit btn-symbol-sm" onclick="editPortfolioItem('${port.id}')" title="Edit Product" aria-label="Edit Product">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+        </button>
+        <button type="button" class="btn-symbol btn-symbol-delete btn-symbol-sm" onclick="deletePortfolioItem('${port.id}')" title="Delete Product" aria-label="Delete Product">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+        </button>
       </div>
     `;
-    wrap.appendChild(item);
+    return item;
+  };
+
+  const renderCategorySection = (categoryName, items, allowQuickAdd = true) => {
+    const groupEl = document.createElement('div');
+    groupEl.className = 'portfolio-category-group';
+
+    const headerEl = document.createElement('div');
+    headerEl.className = 'portfolio-category-header';
+    headerEl.innerHTML = `
+      <div class="portfolio-category-header-left">
+        <h4 class="portfolio-category-title">${escapeHTML(categoryName)}</h4>
+        <span class="portfolio-category-badge">${items.length} ${items.length === 1 ? 'Product' : 'Products'}</span>
+      </div>
+    `;
+
+    if (allowQuickAdd) {
+      const quickAddBtn = document.createElement('button');
+      quickAddBtn.type = 'button';
+      quickAddBtn.className = 'btn-symbol btn-symbol-add btn-symbol-sm';
+      quickAddBtn.title = `Add product to ${categoryName}`;
+      quickAddBtn.setAttribute('aria-label', `Add product to ${categoryName}`);
+      quickAddBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
+      quickAddBtn.onclick = () => openPortfolioModal(null, categoryName);
+      headerEl.appendChild(quickAddBtn);
+    }
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'portfolio-category-items';
+
+    if (items.length === 0) {
+      itemsWrap.innerHTML = `<div class="portfolio-category-empty">No products under ${escapeHTML(categoryName)} yet.</div>`;
+    } else {
+      items.forEach(port => itemsWrap.appendChild(renderProductRow(port)));
+    }
+
+    groupEl.appendChild(headerEl);
+    groupEl.appendChild(itemsWrap);
+    wrap.appendChild(groupEl);
+  };
+
+  grouped.forEach((items, categoryName) => {
+    renderCategorySection(categoryName, items, true);
   });
+
+  if (uncategorized.length > 0) {
+    renderCategorySection('Other / Uncategorized', uncategorized, false);
+  }
 
   document.getElementById('btn-add-portfolio').onclick = () => openPortfolioModal();
 }
@@ -1255,29 +1510,247 @@ window.deleteService = function(id) {
   showToast('Service card deleted from staging.');
 };
 
-// Portfolio CRUD Modals
-function openPortfolioModal(item = null) {
+// Portfolio Managed Dropdown Helpers
+const PORTFOLIO_FIELD_SELECT_MAP = {
+  productNames: 'portfolio-modal-title',
+  categories: 'portfolio-modal-cat',
+  specifications: 'portfolio-modal-desc'
+};
+
+let portfolioCategoryManuallyChosen = false;
+
+function populatePortfolioFieldDropdown(fieldKey, selectedValue = '') {
+  const selectEl = document.getElementById(PORTFOLIO_FIELD_SELECT_MAP[fieldKey]);
+  if (!selectEl) return;
+
+  const opts = ensurePortfolioDropdownOptions();
+  let list = opts[fieldKey] || [];
+
+  const targetVal = fieldKey === 'categories' ? normalizePortfolioCategory(selectedValue) : (selectedValue || '').trim();
+  if (targetVal && !list.some(v => v.toLowerCase() === targetVal.toLowerCase())) {
+    list.push(targetVal);
+    opts[fieldKey] = dedupeStrings(list);
+    list = opts[fieldKey];
+  }
+
+  selectEl.innerHTML = '';
+  if (list.length === 0) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.innerText = '-- Click + to add an option --';
+    selectEl.appendChild(emptyOpt);
+  } else {
+    list.forEach(val => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.innerText = val;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  if (targetVal) {
+    const matched = list.find(v => v.toLowerCase() === targetVal.toLowerCase());
+    if (matched) selectEl.value = matched;
+  }
+}
+
+function hideAllPortfolioInlineEditors() {
+  document.querySelectorAll('#modal-portfolio .dropdown-inline-editor').forEach(el => {
+    el.style.display = 'none';
+    el.dataset.mode = '';
+    el.dataset.originalValue = '';
+  });
+}
+
+function setupPortfolioDropdownSymbolActions() {
   const modal = document.getElementById('modal-portfolio');
+  if (!modal || modal.dataset.symbolActionsBound) return;
+  modal.dataset.symbolActionsBound = 'true';
+
   const catSelect = document.getElementById('portfolio-modal-cat');
-  catSelect.innerHTML = '';
-  
-  // Populate categories list dropdown
-  const curLang = editingLang;
-  const catsInput = document.getElementById('portfolio-categories-input').value;
-  const cats = catsInput.split(',').map(c => c.trim()).filter(c => c.toLowerCase() !== 'all' && c.toLowerCase() !== 'সব');
-  
-  cats.forEach(c => {
-    const opt = document.createElement('option');
-    opt.value = c;
-    opt.innerText = c;
-    catSelect.appendChild(opt);
+  const titleSelect = document.getElementById('portfolio-modal-title');
+  const descSelect = document.getElementById('portfolio-modal-desc');
+
+  if (catSelect) {
+    catSelect.addEventListener('change', () => {
+      portfolioCategoryManuallyChosen = true;
+    });
+  }
+
+  const tryAutoSelectCategory = () => {
+    if (portfolioCategoryManuallyChosen) return;
+    const combined = `${titleSelect ? titleSelect.value : ''} ${descSelect ? descSelect.value : ''}`;
+    const detected = detectCategoryFromText(combined);
+    if (detected && catSelect) {
+      const opts = ensurePortfolioDropdownOptions().categories;
+      const matched = opts.find(c => c.toLowerCase() === detected.toLowerCase());
+      if (matched) catSelect.value = matched;
+    }
+  };
+
+  if (titleSelect) titleSelect.addEventListener('change', tryAutoSelectCategory);
+  if (descSelect) descSelect.addEventListener('change', tryAutoSelectCategory);
+
+  // Wire Add / Edit / Delete symbol buttons
+  modal.querySelectorAll('.btn-symbol[data-field][data-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const fieldKey = btn.getAttribute('data-field');
+      const action = btn.getAttribute('data-action');
+      const selectEl = document.getElementById(PORTFOLIO_FIELD_SELECT_MAP[fieldKey]);
+      const editorEl = document.getElementById(`inline-editor-${fieldKey}`);
+      const opts = ensurePortfolioDropdownOptions();
+
+      if (!selectEl || !editorEl) return;
+
+      if (action === 'add') {
+        hideAllPortfolioInlineEditors();
+        editorEl.style.display = 'flex';
+        editorEl.dataset.mode = 'add';
+        editorEl.dataset.originalValue = '';
+        const input = editorEl.querySelector('.inline-editor-input');
+        input.value = '';
+        input.focus();
+      } else if (action === 'edit') {
+        const currentVal = selectEl.value;
+        if (!currentVal) {
+          showToast('No option selected to edit.', true);
+          return;
+        }
+        hideAllPortfolioInlineEditors();
+        editorEl.style.display = 'flex';
+        editorEl.dataset.mode = 'edit';
+        editorEl.dataset.originalValue = currentVal;
+        const input = editorEl.querySelector('.inline-editor-input');
+        input.value = currentVal;
+        input.focus();
+        input.select();
+      } else if (action === 'delete') {
+        const currentVal = selectEl.value;
+        if (!currentVal) {
+          showToast('No option selected to delete.', true);
+          return;
+        }
+        if (fieldKey === 'categories' && opts.categories.length <= 1) {
+          showToast('At least one category must remain.', true);
+          return;
+        }
+        if (!confirm(`Delete "${currentVal}" from the dropdown list?`)) return;
+
+        opts[fieldKey] = opts[fieldKey].filter(v => v.toLowerCase() !== currentVal.toLowerCase());
+        populatePortfolioFieldDropdown(fieldKey);
+        if (fieldKey === 'categories') {
+          syncPortfolioCategoriesToInput();
+          renderPortfolioCRUDList();
+        }
+        isDirty = true;
+        showToast(`Removed "${currentVal}" from list.`);
+      }
+    });
   });
 
+  // Wire Confirm & Cancel buttons in each inline editor
+  Object.keys(PORTFOLIO_FIELD_SELECT_MAP).forEach(fieldKey => {
+    const editorEl = document.getElementById(`inline-editor-${fieldKey}`);
+    if (!editorEl) return;
+    const input = editorEl.querySelector('.inline-editor-input');
+    const confirmBtn = editorEl.querySelector('.btn-symbol-confirm');
+    const cancelBtn = editorEl.querySelector('.btn-symbol-cancel');
+
+    const commitInlineEdit = () => {
+      const mode = editorEl.dataset.mode;
+      const originalValue = editorEl.dataset.originalValue || '';
+      let newVal = input.value.trim();
+      if (!newVal) {
+        showToast('Please enter a value.', true);
+        input.focus();
+        return;
+      }
+
+      if (fieldKey === 'categories') {
+        newVal = normalizePortfolioCategory(newVal);
+      }
+
+      const opts = ensurePortfolioDropdownOptions();
+      const list = opts[fieldKey];
+
+      if (mode === 'add') {
+        if (!list.some(v => v.toLowerCase() === newVal.toLowerCase())) {
+          list.push(newVal);
+        }
+        opts[fieldKey] = dedupeStrings(list);
+        populatePortfolioFieldDropdown(fieldKey, newVal);
+        if (fieldKey === 'categories') {
+          syncPortfolioCategoriesToInput();
+          renderPortfolioCRUDList();
+          portfolioCategoryManuallyChosen = true;
+        } else {
+          tryAutoSelectCategory();
+        }
+        showToast(`Added "${newVal}" to dropdown.`);
+      } else if (mode === 'edit') {
+        const idx = list.findIndex(v => v.toLowerCase() === originalValue.toLowerCase());
+        if (idx > -1) {
+          list[idx] = newVal;
+        } else {
+          list.push(newVal);
+        }
+        opts[fieldKey] = dedupeStrings(list);
+
+        // If a category was renamed, update any products currently in that category
+        if (fieldKey === 'categories' && originalValue && originalValue.toLowerCase() !== newVal.toLowerCase()) {
+          const curPortfolio = cmsData.content[editingLang].portfolio || [];
+          curPortfolio.forEach(p => {
+            if ((p.category || '').toLowerCase() === originalValue.toLowerCase()) {
+              p.category = newVal;
+            }
+          });
+          syncPortfolioCategoriesToInput();
+          renderPortfolioCRUDList();
+        }
+
+        populatePortfolioFieldDropdown(fieldKey, newVal);
+        showToast(`Updated option to "${newVal}".`);
+      }
+
+      isDirty = true;
+      hideAllPortfolioInlineEditors();
+    };
+
+    confirmBtn.addEventListener('click', commitInlineEdit);
+    cancelBtn.addEventListener('click', hideAllPortfolioInlineEditors);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitInlineEdit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        hideAllPortfolioInlineEditors();
+      }
+    });
+  });
+}
+
+// Portfolio CRUD Modals
+function openPortfolioModal(item = null, presetCategory = null) {
+  const modal = document.getElementById('modal-portfolio');
+  const curLang = editingLang;
+
+  setupPortfolioDropdownSymbolActions();
+  hideAllPortfolioInlineEditors();
+
+  const initialCategory = item
+    ? resolveProductCategory(item, ensurePortfolioDropdownOptions().categories)
+    : (presetCategory || ensurePortfolioDropdownOptions().categories[0] || 'MEN’S');
+
+  portfolioCategoryManuallyChosen = Boolean(item || presetCategory);
+
+  populatePortfolioFieldDropdown('productNames', item ? item.title : '');
+  populatePortfolioFieldDropdown('categories', initialCategory);
+  populatePortfolioFieldDropdown('specifications', item ? item.description : '');
+
   document.getElementById('portfolio-modal-id').value = item ? item.id : '';
-  document.getElementById('portfolio-modal-title').value = item ? item.title : '';
-  document.getElementById('portfolio-modal-desc').value = item ? item.description : '';
   document.getElementById('portfolio-modal-url').value = item ? item.image : '';
-  
+
   if (item && item.image) {
     document.getElementById('portfolio-modal-preview-wrap').style.display = 'flex';
     document.getElementById('portfolio-modal-preview-img').src = item.image;
@@ -1286,22 +1759,20 @@ function openPortfolioModal(item = null) {
     document.getElementById('portfolio-modal-preview-wrap').style.display = 'none';
   }
 
-  if (item) catSelect.value = item.category;
-  
   document.getElementById('modal-portfolio-title').innerText = item ? 'Edit Portfolio Product' : 'Add Gallery Product';
   modal.classList.add('show');
-  
+
   document.getElementById('btn-submit-portfolio-modal').onclick = () => {
     const id = document.getElementById('portfolio-modal-id').value;
     const title = document.getElementById('portfolio-modal-title').value;
-    const category = catSelect.value;
+    const category = normalizePortfolioCategory(document.getElementById('portfolio-modal-cat').value);
     const description = document.getElementById('portfolio-modal-desc').value;
     const image = document.getElementById('portfolio-modal-url').value || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';
-    
+
     if (!title || !description || !category) return showToast('All fields are required', true);
-    
+
     const pList = cmsData.content[curLang].portfolio;
-    
+
     if (id) {
       const index = pList.findIndex(p => p.id === id);
       if (index > -1) {
@@ -1317,11 +1788,12 @@ function openPortfolioModal(item = null) {
         link: '#'
       });
     }
-    
+
+    syncPortfolioCategoriesToInput();
     closeModal('modal-portfolio');
     renderPortfolioCRUDList();
     isDirty = true;
-    showToast('Portfolio item updated in staging.');
+    showToast(`Product placed under ${category}. Remember to Save All Changes.`);
   };
 }
 
