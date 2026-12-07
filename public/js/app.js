@@ -1033,25 +1033,12 @@ function setupStatsObserver() {
 
 // Dynamically set the browser tab favicon
 function applyFavicon() {
-  if (!cmsData) return;
-  const curLang = cmsData.activeLanguage || 'en';
-  const header = cmsData.content[curLang].header;
-  
-  // Remove all existing icon link tags to force browser to drop cached favicon
   const existingFavicons = document.querySelectorAll("link[rel~='icon']");
   existingFavicons.forEach(el => el.parentNode.removeChild(el));
-  
+
   const faviconLink = document.createElement('link');
   faviconLink.rel = 'icon';
-  
-  if (header.logoType === 'image' && header.logoImg) {
-    // Append unique query parameter to bust browser cached favicon on this port/host
-    faviconLink.href = sanitizeURL(header.logoImg) + '?v=' + Date.now();
-    faviconLink.type = 'image/png';
-  } else {
-    faviconLink.href = "data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧵</text></svg>";
-    faviconLink.type = 'image/svg+xml';
-  }
-  
+  faviconLink.type = 'image/png';
+  faviconLink.href = '/images/favicon.png?v=20261207d';
   document.head.appendChild(faviconLink);
 }
