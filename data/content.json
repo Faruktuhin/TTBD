@@ -252,23 +252,25 @@
       },
       "portfolioCategories": [
         "All",
-        "MEN’S",
-        "LADIES",
-        "KID’S"
+        "KNIT",
+        "WOVEN",
+        "SWEATER"
       ],
       "portfolio": [
         {
           "id": "p1",
-          "title": "Premium Organic Cotton Polo",
-          "category": "MEN’S",
+          "title": "MEN’S",
+          "department": "MEN’S",
+          "category": "KNIT",
           "description": "100% organic combed cotton polo shirt with customized print.",
           "image": "/uploads/file-1794741641257-710675605.jpeg",
           "link": "#"
         },
         {
           "id": "p_1795177816094",
-          "title": "Overcoat",
-          "category": "MEN’S",
+          "title": "MEN’S",
+          "department": "MEN’S",
+          "category": "WOVEN",
           "description": "Men's Overcoat",
           "image": "/uploads/file-1795180043077-540758413.jpg",
           "link": "#"

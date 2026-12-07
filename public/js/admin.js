@@ -411,7 +411,8 @@ function synchronizeLanguageIndependentFields(cmsData, sourceLang) {
         const tgtP = target.portfolio.find(p => p.id === srcP.id) || {};
         newTargetPortfolio.push({
           id: srcP.id,
-          title: tgtP.title || srcP.title,
+          title: srcP.department || tgtP.title || srcP.title,
+          department: srcP.department || tgtP.department || srcP.title,
           category: srcP.category,
           description: tgtP.description || srcP.description,
           image: srcP.image,
@@ -933,26 +934,14 @@ function renderServicesCRUDList() {
   document.getElementById('btn-add-service').onclick = () => openServiceModal();
 }
 
-const CORE_PORTFOLIO_CATEGORIES = ['MEN’S', 'LADIES', 'KID’S'];
+const CORE_PORTFOLIO_CATEGORIES = ['KNIT', 'WOVEN', 'SWEATER'];
+const CORE_PORTFOLIO_DEPARTMENTS = ['MEN’S', 'LADIES', 'KID’S'];
 
 const DEFAULT_PORTFOLIO_DROPDOWNS = {
-  productNames: [
-    'Premium Organic Cotton Polo',
-    'Overcoat',
-    'T-Shirt',
-    'Polo Shirt',
-    'Denim Jeans',
-    'Hoodie',
-    'Sweater',
-    'Jacket',
-    'Casual Shirt',
-    'Trousers',
-    'Dress'
-  ],
-  categories: ['MEN’S', 'LADIES', 'KID’S'],
+  departments: ['MEN’S', 'LADIES', 'KID’S'],
+  categories: ['KNIT', 'WOVEN', 'SWEATER'],
   specifications: [
     '100% organic combed cotton polo shirt with customized print.',
-    'Men’s Overcoat',
     '100% Organic Combed Cotton, 180 GSM',
     '100% Cotton Single Jersey, 160 GSM',
     '98% Cotton 2% Elastane Stretch Denim, 12 oz',
@@ -965,18 +954,41 @@ function normalizePortfolioCategory(cat) {
   const raw = (cat || '').trim();
   if (!raw) return '';
   const cleaned = raw.toLowerCase().replace(/[’'`]/g, "'");
+  if (cleaned === 'knit' || cleaned === 'knitwear') return 'KNIT';
+  if (cleaned === 'woven') return 'WOVEN';
+  if (cleaned === 'sweater' || cleaned === 'sweaters') return 'SWEATER';
+  return raw;
+}
+
+function normalizePortfolioDepartment(dept) {
+  const raw = (dept || '').trim();
+  if (!raw) return '';
+  const cleaned = raw.toLowerCase().replace(/[’'`]/g, "'");
   if (cleaned === "men's" || cleaned === 'mens' || cleaned === 'men') return 'MEN’S';
   if (cleaned === 'ladies' || cleaned === 'lady' || cleaned === "women's" || cleaned === 'womens' || cleaned === 'women') return 'LADIES';
   if (cleaned === "kid's" || cleaned === 'kids' || cleaned === 'kid' || cleaned === 'children') return 'KID’S';
   return raw;
 }
 
+function isLegacyDepartmentLabel(val) {
+  return CORE_PORTFOLIO_DEPARTMENTS.includes(normalizePortfolioDepartment(val));
+}
+
+function detectDepartmentFromText(text) {
+  const str = (text || '').trim();
+  if (!str) return null;
+  if (/\b(kid['’\s]?s?|child(ren)?|baby|infant|toddler|junior)\b/i.test(str)) return 'KID’S';
+  if (/\b(lad(y|ies)|wom[ae]n['’\s]?s?|female|girl['’\s]?s?)\b/i.test(str)) return 'LADIES';
+  if (/\b(m[ae]n['’\s]?s?|male|boy['’\s]?s?|gents?)\b/i.test(str)) return 'MEN’S';
+  return null;
+}
+
 function detectCategoryFromText(text) {
   const str = (text || '').trim();
   if (!str) return null;
-  if (/\b(kid['’]?s?|child(ren)?|baby|infant|toddler|junior)\b/i.test(str)) return 'KID’S';
-  if (/\b(lad(y|ies)|wom[ae]n['’]?s?|female|girl['’]?s?)\b/i.test(str)) return 'LADIES';
-  if (/\b(m[ae]n['’]?s?|male|boy['’]?s?|gents?)\b/i.test(str)) return 'MEN’S';
+  if (/\b(sweater|cardigan|pullover|merino|wool|12gg|7gg|5gg|jacquard)\b/i.test(str)) return 'SWEATER';
+  if (/\b(woven|denim|twill|poplin|linen|oxford|chino|overcoat)\b/i.test(str)) return 'WOVEN';
+  if (/\b(knit|knitwear|jersey|fleece|terry|polo|t[\s-]?shirt|hoody|hoodie|sweat[\s-]?shirt|sewat|track[\s-]?pant|pique|rib|interlock)\b/i.test(str)) return 'KNIT';
   return null;
 }
 
@@ -996,17 +1008,20 @@ function dedupeStrings(arr) {
 }
 
 function ensurePortfolioDropdownOptions() {
-  if (!cmsData) return { productNames: [], categories: [...CORE_PORTFOLIO_CATEGORIES], specifications: [] };
+  if (!cmsData) {
+    return {
+      departments: [...CORE_PORTFOLIO_DEPARTMENTS],
+      categories: [...CORE_PORTFOLIO_CATEGORIES],
+      specifications: []
+    };
+  }
   const curLang = editingLang;
   const langBlock = (cmsData.content && cmsData.content[curLang]) || {};
   const portfolioList = langBlock.portfolio || [];
 
   if (!cmsData.portfolioDropdownOptions || typeof cmsData.portfolioDropdownOptions !== 'object') {
     cmsData.portfolioDropdownOptions = {
-      productNames: dedupeStrings([
-        ...portfolioList.map(p => p.title),
-        ...DEFAULT_PORTFOLIO_DROPDOWNS.productNames
-      ]),
+      departments: [...CORE_PORTFOLIO_DEPARTMENTS],
       categories: [...CORE_PORTFOLIO_CATEGORIES],
       specifications: dedupeStrings([
         ...portfolioList.map(p => p.description),
@@ -1016,15 +1031,37 @@ function ensurePortfolioDropdownOptions() {
   }
 
   const opts = cmsData.portfolioDropdownOptions;
-  if (!Array.isArray(opts.productNames)) opts.productNames = [...DEFAULT_PORTFOLIO_DROPDOWNS.productNames];
-  if (!Array.isArray(opts.categories) || opts.categories.length === 0) opts.categories = [...CORE_PORTFOLIO_CATEGORIES];
-  if (!Array.isArray(opts.specifications)) opts.specifications = [...DEFAULT_PORTFOLIO_DROPDOWNS.specifications];
 
-  // Normalize category names and ensure core categories exist if none of them were explicitly deleted
-  opts.categories = dedupeStrings(opts.categories.map(normalizePortfolioCategory));
+  // Ensure Department options (MEN’S, LADIES, KID’S)
+  if (!Array.isArray(opts.departments) || opts.departments.length === 0) {
+    opts.departments = [...CORE_PORTFOLIO_DEPARTMENTS];
+  } else {
+    opts.departments = dedupeStrings(opts.departments.map(normalizePortfolioDepartment));
+  }
 
-  // Ensure any existing portfolio product values are available in the automatic dropdowns
-  opts.productNames = dedupeStrings([...opts.productNames, ...portfolioList.map(p => p.title)]);
+  // Ensure Category options (KNIT, WOVEN, SWEATER) — migrate away any legacy department names from categories
+  const cleanedCats = Array.isArray(opts.categories)
+    ? dedupeStrings(
+        opts.categories
+          .filter(c => !isLegacyDepartmentLabel(c))
+          .map(normalizePortfolioCategory)
+      )
+    : [];
+  const hasAllCore = CORE_PORTFOLIO_CATEGORIES.every(c =>
+    cleanedCats.some(existing => existing.toLowerCase() === c.toLowerCase())
+  );
+  if (cleanedCats.length === 0 || (!opts.categorySchemaV2 && !hasAllCore)) {
+    opts.categories = dedupeStrings([...CORE_PORTFOLIO_CATEGORIES, ...cleanedCats]);
+    opts.categorySchemaV2 = true;
+  } else {
+    opts.categories = cleanedCats;
+    opts.categorySchemaV2 = true;
+  }
+
+  // Ensure Specifications options keep all saved and existing product descriptions
+  if (!Array.isArray(opts.specifications)) {
+    opts.specifications = [...DEFAULT_PORTFOLIO_DROPDOWNS.specifications];
+  }
   opts.specifications = dedupeStrings([...opts.specifications, ...portfolioList.map(p => p.description)]);
 
   return opts;
@@ -1046,17 +1083,34 @@ function syncPortfolioCategoriesToInput() {
 
 function resolveProductCategory(port, activeCategories) {
   const normalizedCat = normalizePortfolioCategory(port.category);
-  const exactActive = activeCategories.find(c => c.toLowerCase() === normalizedCat.toLowerCase());
-  if (exactActive) return exactActive;
+  if (!isLegacyDepartmentLabel(normalizedCat)) {
+    const exactActive = activeCategories.find(c => c.toLowerCase() === normalizedCat.toLowerCase());
+    if (exactActive) return exactActive;
+  }
 
-  // Automatically place under MEN’S / LADIES / KID’S if detected from title or description
+  // Automatically place under KNIT / WOVEN / SWEATER if detected from title or specifications
   const detected = detectCategoryFromText(`${port.title || ''} ${port.description || ''}`);
   if (detected) {
     const matchedDetected = activeCategories.find(c => c.toLowerCase() === detected.toLowerCase());
     if (matchedDetected) return matchedDetected;
   }
 
-  return normalizedCat || 'Uncategorized';
+  return isLegacyDepartmentLabel(normalizedCat) ? 'Uncategorized' : (normalizedCat || 'Uncategorized');
+}
+
+function resolveProductDepartment(port) {
+  if (port.department) {
+    return normalizePortfolioDepartment(port.department);
+  }
+  if (isLegacyDepartmentLabel(port.title)) {
+    return normalizePortfolioDepartment(port.title);
+  }
+  if (isLegacyDepartmentLabel(port.category)) {
+    return normalizePortfolioDepartment(port.category);
+  }
+  const detected = detectDepartmentFromText(`${port.title || ''} ${port.description || ''}`);
+  if (detected) return detected;
+  return CORE_PORTFOLIO_DEPARTMENTS[0];
 }
 
 function populatePortfolioTab() {
@@ -1064,17 +1118,22 @@ function populatePortfolioTab() {
   const langBlock = cmsData.content[curLang];
   const opts = ensurePortfolioDropdownOptions();
 
-  // Merge any custom non-legacy categories from content.json with MEN’S, LADIES, KID’S
+  // Merge any custom non-legacy categories from content.json with KNIT, WOVEN, SWEATER
   const rawCats = (langBlock.portfolioCategories || []).map(c => c.trim()).filter(Boolean);
-  const nonAllRaw = rawCats.filter(c => c.toLowerCase() !== 'all' && c !== 'সব');
-  const hasCore = nonAllRaw.some(c => CORE_PORTFOLIO_CATEGORIES.includes(normalizePortfolioCategory(c)));
+  const allLabel = rawCats.find(c => c.toLowerCase() === 'all' || c === 'সব') || 'All';
+  const nonAllValid = dedupeStrings(
+    rawCats
+      .filter(c => c.toLowerCase() !== 'all' && c !== 'সব' && !isLegacyDepartmentLabel(c))
+      .map(normalizePortfolioCategory)
+  );
+  const hasCore = CORE_PORTFOLIO_CATEGORIES.every(c =>
+    nonAllValid.some(existing => existing.toLowerCase() === c.toLowerCase())
+  );
   if (!hasCore) {
-    // Upgrade legacy default list to MEN’S, LADIES, KID’S
-    const allLabel = rawCats.find(c => c.toLowerCase() === 'all' || c === 'সব') || 'All';
-    langBlock.portfolioCategories = [allLabel, ...opts.categories];
+    opts.categories = dedupeStrings([...CORE_PORTFOLIO_CATEGORIES, ...nonAllValid]);
+    langBlock.portfolioCategories = dedupeStrings([allLabel, ...opts.categories]);
   } else {
-    opts.categories = dedupeStrings(nonAllRaw.map(normalizePortfolioCategory));
-    const allLabel = rawCats.find(c => c.toLowerCase() === 'all' || c === 'সব') || 'All';
+    opts.categories = nonAllValid;
     langBlock.portfolioCategories = dedupeStrings([allLabel, ...opts.categories]);
   }
 
@@ -1114,7 +1173,7 @@ function renderPortfolioCRUDList() {
   wrap.innerHTML = '';
 
   const opts = ensurePortfolioDropdownOptions();
-  // Ensure MEN’S, LADIES, KID’S appear in order first, followed by any custom categories
+  // Ensure KNIT, WOVEN, SWEATER appear in order first, followed by any custom categories
   const orderedCategories = dedupeStrings([
     ...CORE_PORTFOLIO_CATEGORIES.filter(c => opts.categories.some(oc => oc.toLowerCase() === c.toLowerCase())),
     ...opts.categories
@@ -1129,10 +1188,6 @@ function renderPortfolioCRUDList() {
   portfolioList.forEach(port => {
     const resolved = resolveProductCategory(port, displayCategories);
     if (grouped.has(resolved)) {
-      // Automatically keep product's category aligned if it was auto-matched to MEN’S / LADIES / KID’S
-      if (CORE_PORTFOLIO_CATEGORIES.includes(resolved) && normalizePortfolioCategory(port.category) !== resolved) {
-        port.category = resolved;
-      }
       grouped.get(resolved).push(port);
     } else {
       uncategorized.push(port);
@@ -1142,11 +1197,12 @@ function renderPortfolioCRUDList() {
   const renderProductRow = (port) => {
     const item = document.createElement('div');
     item.className = 'crud-item';
+    const deptLabel = port.department || port.title || resolveProductDepartment(port);
     item.innerHTML = `
       <div class="crud-info">
-        <img class="crud-thumb" src="${port.image}" alt="${escapeHTML(port.title)}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
+        <img class="crud-thumb" src="${port.image}" alt="${escapeHTML(deptLabel)}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
         <div class="crud-details">
-          <h4>${escapeHTML(port.title)}</h4>
+          <h4>${escapeHTML(deptLabel)}</h4>
           <p>${escapeHTML(port.description)}</p>
         </div>
       </div>
@@ -1512,7 +1568,7 @@ window.deleteService = function(id) {
 
 // Portfolio Managed Dropdown Helpers
 const PORTFOLIO_FIELD_SELECT_MAP = {
-  productNames: 'portfolio-modal-title',
+  departments: 'portfolio-modal-title',
   categories: 'portfolio-modal-cat',
   specifications: 'portfolio-modal-desc'
 };
@@ -1526,7 +1582,10 @@ function populatePortfolioFieldDropdown(fieldKey, selectedValue = '') {
   const opts = ensurePortfolioDropdownOptions();
   let list = opts[fieldKey] || [];
 
-  const targetVal = fieldKey === 'categories' ? normalizePortfolioCategory(selectedValue) : (selectedValue || '').trim();
+  let targetVal = (selectedValue || '').trim();
+  if (fieldKey === 'categories') targetVal = normalizePortfolioCategory(targetVal);
+  if (fieldKey === 'departments') targetVal = normalizePortfolioDepartment(targetVal);
+
   if (targetVal && !list.some(v => v.toLowerCase() === targetVal.toLowerCase())) {
     list.push(targetVal);
     opts[fieldKey] = dedupeStrings(list);
@@ -1568,7 +1627,6 @@ function setupPortfolioDropdownSymbolActions() {
   modal.dataset.symbolActionsBound = 'true';
 
   const catSelect = document.getElementById('portfolio-modal-cat');
-  const titleSelect = document.getElementById('portfolio-modal-title');
   const descSelect = document.getElementById('portfolio-modal-desc');
 
   if (catSelect) {
@@ -1579,8 +1637,7 @@ function setupPortfolioDropdownSymbolActions() {
 
   const tryAutoSelectCategory = () => {
     if (portfolioCategoryManuallyChosen) return;
-    const combined = `${titleSelect ? titleSelect.value : ''} ${descSelect ? descSelect.value : ''}`;
-    const detected = detectCategoryFromText(combined);
+    const detected = detectCategoryFromText(descSelect ? descSelect.value : '');
     if (detected && catSelect) {
       const opts = ensurePortfolioDropdownOptions().categories;
       const matched = opts.find(c => c.toLowerCase() === detected.toLowerCase());
@@ -1588,7 +1645,6 @@ function setupPortfolioDropdownSymbolActions() {
     }
   };
 
-  if (titleSelect) titleSelect.addEventListener('change', tryAutoSelectCategory);
   if (descSelect) descSelect.addEventListener('change', tryAutoSelectCategory);
 
   // Wire Add / Edit / Delete symbol buttons
@@ -1634,6 +1690,10 @@ function setupPortfolioDropdownSymbolActions() {
           showToast('At least one category must remain.', true);
           return;
         }
+        if (fieldKey === 'departments' && opts.departments.length <= 1) {
+          showToast('At least one department must remain.', true);
+          return;
+        }
         if (!confirm(`Delete "${currentVal}" from the dropdown list?`)) return;
 
         opts[fieldKey] = opts[fieldKey].filter(v => v.toLowerCase() !== currentVal.toLowerCase());
@@ -1668,6 +1728,8 @@ function setupPortfolioDropdownSymbolActions() {
 
       if (fieldKey === 'categories') {
         newVal = normalizePortfolioCategory(newVal);
+      } else if (fieldKey === 'departments') {
+        newVal = normalizePortfolioDepartment(newVal);
       }
 
       const opts = ensurePortfolioDropdownOptions();
@@ -1683,7 +1745,7 @@ function setupPortfolioDropdownSymbolActions() {
           syncPortfolioCategoriesToInput();
           renderPortfolioCRUDList();
           portfolioCategoryManuallyChosen = true;
-        } else {
+        } else if (fieldKey === 'specifications') {
           tryAutoSelectCategory();
         }
         showToast(`Added "${newVal}" to dropdown.`);
@@ -1738,14 +1800,19 @@ function openPortfolioModal(item = null, presetCategory = null) {
   setupPortfolioDropdownSymbolActions();
   hideAllPortfolioInlineEditors();
 
+  const opts = ensurePortfolioDropdownOptions();
   const initialCategory = item
-    ? resolveProductCategory(item, ensurePortfolioDropdownOptions().categories)
-    : (presetCategory || ensurePortfolioDropdownOptions().categories[0] || 'MEN’S');
+    ? resolveProductCategory(item, opts.categories)
+    : (presetCategory || opts.categories[0] || 'KNIT');
+  const safeInitialCategory = initialCategory === 'Uncategorized' ? (opts.categories[0] || 'KNIT') : initialCategory;
+  const initialDepartment = item
+    ? resolveProductDepartment(item)
+    : (opts.departments[0] || 'MEN’S');
 
   portfolioCategoryManuallyChosen = Boolean(item || presetCategory);
 
-  populatePortfolioFieldDropdown('productNames', item ? item.title : '');
-  populatePortfolioFieldDropdown('categories', initialCategory);
+  populatePortfolioFieldDropdown('departments', initialDepartment);
+  populatePortfolioFieldDropdown('categories', safeInitialCategory);
   populatePortfolioFieldDropdown('specifications', item ? item.description : '');
 
   document.getElementById('portfolio-modal-id').value = item ? item.id : '';
@@ -1764,24 +1831,25 @@ function openPortfolioModal(item = null, presetCategory = null) {
 
   document.getElementById('btn-submit-portfolio-modal').onclick = () => {
     const id = document.getElementById('portfolio-modal-id').value;
-    const title = document.getElementById('portfolio-modal-title').value;
+    const department = normalizePortfolioDepartment(document.getElementById('portfolio-modal-title').value);
     const category = normalizePortfolioCategory(document.getElementById('portfolio-modal-cat').value);
     const description = document.getElementById('portfolio-modal-desc').value;
     const image = document.getElementById('portfolio-modal-url').value || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';
 
-    if (!title || !description || !category) return showToast('All fields are required', true);
+    if (!department || !description || !category) return showToast('All fields are required', true);
 
     const pList = cmsData.content[curLang].portfolio;
 
     if (id) {
       const index = pList.findIndex(p => p.id === id);
       if (index > -1) {
-        pList[index] = { id, title, category, description, image, link: '#' };
+        pList[index] = { id, title: department, department, category, description, image, link: '#' };
       }
     } else {
       pList.push({
         id: 'p_' + Date.now(),
-        title,
+        title: department,
+        department,
         category,
         description,
         image,
@@ -1793,7 +1861,7 @@ function openPortfolioModal(item = null, presetCategory = null) {
     closeModal('modal-portfolio');
     renderPortfolioCRUDList();
     isDirty = true;
-    showToast(`Product placed under ${category}. Remember to Save All Changes.`);
+    showToast(`Product (${department}) placed under ${category}. Remember to Save All Changes.`);
   };
 }
 
