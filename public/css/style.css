@@ -1282,6 +1282,8 @@ footer.site-footer {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .admin-form-group.full-width {
@@ -1723,6 +1725,7 @@ footer.site-footer {
 .admin-modal-body {
   padding: 2rem;
   overflow-y: auto;
+  overflow-x: hidden;
   flex-grow: 1;
 }
 
@@ -2359,16 +2362,33 @@ footer.site-footer {
   padding: 1rem 0.5rem;
 }
 
+#modal-portfolio .admin-modal-content {
+  width: 600px;
+  max-width: 94%;
+}
+
+#form-modal-portfolio {
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100%;
+}
+
 .dropdown-crud-row {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
+  min-width: 0;
 }
 
 .dropdown-crud-row .admin-form-select {
-  flex: 1;
+  flex: 1 1 0%;
+  width: 0;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.7rem 0.85rem;
 }
 
 .dropdown-symbol-actions {
