@@ -601,29 +601,94 @@ function getPublicItemName(item) {
 
 function getPublicDepartment(item) {
   if (item && item.department && item.department.trim()) {
-    return item.department.trim();
+    const cleaned = item.department.trim();
+    if (/^(men['’]?\s*s|mens|men)$/i.test(cleaned)) return 'MEN’S';
+    if (/^(ladies|lady|women['’]?\s*s|womens|women)$/i.test(cleaned)) return 'LADIES';
+    if (/^(kid['’]?\s*s|kids|kid|children)$/i.test(cleaned)) return 'KID’S';
   }
-  const combined = `${item.title || ''} ${item.category || ''}`;
+  const combined = `${item.department || ''} ${item.title || ''} ${item.category || ''}`;
   if (/\b(kid['’\s]?s?|child(ren)?|baby|infant|toddler|junior)\b/i.test(combined)) return 'KID’S';
   if (/\b(lad(y|ies)|wom[ae]n['’\s]?s?|female|girl['’\s]?s?)\b/i.test(combined)) return 'LADIES';
   if (/\b(m[ae]n['’\s]?s?|male|boy['’\s]?s?|gents?)\b/i.test(combined)) return 'MEN’S';
   return '';
 }
 
-// Portfolio Grid Renderer (automatically grouped by Item Name)
+function getPublicNormalizedCategory(item) {
+  const raw = (item && item.category ? item.category : '').trim();
+  const lower = raw.toLowerCase().replace(/[’'`]/g, "'");
+  if (lower === 'knit' || lower === 'knitwear') return 'KNIT';
+  if (lower === 'woven') return 'WOVEN';
+  if (lower === 'sweater' || lower === 'sweaters') return 'SWEATER';
+
+  // Legacy items whose category was stored as MEN'S/LADIES/KID'S: infer garment category
+  const isLegacyDept =
+    lower === "men's" || lower === 'mens' || lower === 'men' ||
+    lower === 'ladies' || lower === 'lady' ||
+    lower === "kid's" || lower === 'kids' || lower === 'kid';
+  if (isLegacyDept || !raw) {
+    const text = `${item.itemName || ''} ${item.title || ''} ${item.description || ''}`;
+    if (/\b(sweater|cardigan|pullover|merino|wool|12gg|7gg|5gg|jacquard)\b/i.test(text)) return 'SWEATER';
+    if (/\b(woven|denim|twill|poplin|linen|oxford|chino|overcoat)\b/i.test(text)) return 'WOVEN';
+    return 'KNIT';
+  }
+  return raw.toUpperCase();
+}
+
+let allPortfolioItemsCache = [];
+let activePortfolioCatFilter = 'ALL';
+let activePortfolioCatIdx = 0;
+let activePortfolioItemKeyFilter = 'ALL';
+let portfolioAutoScrollRaf = null;
+let portfolioScrollPaused = false;
+
+function stopPortfolioAutoScroll() {
+  if (portfolioAutoScrollRaf) {
+    cancelAnimationFrame(portfolioAutoScrollRaf);
+    portfolioAutoScrollRaf = null;
+  }
+}
+
+function getPortfolioItemsForCategory() {
+  if (activePortfolioCatIdx === 0 || activePortfolioCatFilter === 'ALL') {
+    return [...allPortfolioItemsCache];
+  }
+  const target = activePortfolioCatFilter.toLowerCase();
+  return allPortfolioItemsCache.filter(item => {
+    const rawCat = (item.category || '').trim().toLowerCase();
+    const normCat = getPublicNormalizedCategory(item).toLowerCase();
+    return rawCat === target || normCat === target;
+  });
+}
+
+// Portfolio Grid Renderer (Full uncropped pictures, grouped by Item Name, auto-scrolling horizontally)
 function renderPortfolioGrid(items) {
+  allPortfolioItemsCache = Array.isArray(items) ? items : [];
+  activePortfolioCatFilter = 'ALL';
+  activePortfolioCatIdx = 0;
+  activePortfolioItemKeyFilter = 'ALL';
+  renderPortfolioCarouselView();
+}
+
+function renderPortfolioCarouselView() {
   const grid = document.getElementById('portfolio-grid');
+  if (!grid) return;
+
+  stopPortfolioAutoScroll();
   grid.innerHTML = '';
 
-  if (!items || items.length === 0) return;
+  const catFiltered = getPortfolioItemsForCategory();
+  if (catFiltered.length === 0) {
+    grid.innerHTML = `<div class="portfolio-empty-state">No products available in this category yet.</div>`;
+    return;
+  }
 
-  // Group items by normalized Item Name (e.g., all T-SHIRT together, then SWEAT SHIRT together)
+  // Group items by normalized Item Name so all T-Shirts stay together, Track Pants together, etc.
   const groupMap = new Map();
-  items.forEach(item => {
+  catFiltered.forEach(item => {
     const itemName = getPublicItemName(item);
     const key = normalizePublicItemKey(itemName) || 'general item';
     if (!groupMap.has(key)) {
-      groupMap.set(key, { label: itemName.toUpperCase(), items: [] });
+      groupMap.set(key, { key, label: itemName.toUpperCase(), items: [] });
     }
     groupMap.get(key).items.push(item);
   });
@@ -632,66 +697,187 @@ function renderPortfolioGrid(items) {
     a.label.localeCompare(b.label)
   );
 
-  sortedGroups.forEach(group => {
-    const section = document.createElement('div');
-    section.className = 'portfolio-item-group-section';
+  // Reset item filter if the previously chosen group is no longer in this category
+  if (activePortfolioItemKeyFilter !== 'ALL' && !groupMap.has(activePortfolioItemKeyFilter)) {
+    activePortfolioItemKeyFilter = 'ALL';
+  }
 
-    const header = document.createElement('div');
-    header.className = 'portfolio-item-group-header';
-    header.innerHTML = `
-      <h3 class="portfolio-item-group-title">${escapeHTML(group.label)}</h3>
-      <span class="portfolio-item-group-count">${group.items.length}</span>
+  // Build ordered list of visible items (grouped cleanly by Item Name)
+  const orderedItems = [];
+  sortedGroups.forEach(group => {
+    if (activePortfolioItemKeyFilter === 'ALL' || activePortfolioItemKeyFilter === group.key) {
+      group.items.forEach(it => orderedItems.push(it));
+    }
+  });
+
+  // Main full-width showcase container
+  const showcase = document.createElement('div');
+  showcase.className = 'portfolio-showcase-container';
+
+  // 1. Item Name Group Filter Bar (allows viewing ALL scrolling together or focusing one Item Name group)
+  const pillsBar = document.createElement('div');
+  pillsBar.className = 'portfolio-item-pills';
+
+  const allPill = document.createElement('button');
+  allPill.type = 'button';
+  allPill.className = `portfolio-item-pill ${activePortfolioItemKeyFilter === 'ALL' ? 'active' : ''}`;
+  allPill.innerHTML = `ALL ITEMS <span class="pill-count">${catFiltered.length}</span>`;
+  allPill.addEventListener('click', () => {
+    activePortfolioItemKeyFilter = 'ALL';
+    renderPortfolioCarouselView();
+  });
+  pillsBar.appendChild(allPill);
+
+  sortedGroups.forEach(group => {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = `portfolio-item-pill ${activePortfolioItemKeyFilter === group.key ? 'active' : ''}`;
+    pill.innerHTML = `${escapeHTML(group.label)} <span class="pill-count">${group.items.length}</span>`;
+    pill.addEventListener('click', () => {
+      activePortfolioItemKeyFilter = group.key;
+      renderPortfolioCarouselView();
+    });
+    pillsBar.appendChild(pill);
+  });
+
+  showcase.appendChild(pillsBar);
+
+  // 2. Horizontal Scrolling Product Carousel
+  const carouselShell = document.createElement('div');
+  carouselShell.className = 'portfolio-carousel-shell';
+
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'portfolio-carousel-nav portfolio-carousel-prev';
+  prevBtn.setAttribute('aria-label', 'Scroll products left');
+  prevBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>`;
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'portfolio-carousel-nav portfolio-carousel-next';
+  nextBtn.setAttribute('aria-label', 'Scroll products right');
+  nextBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
+
+  const viewport = document.createElement('div');
+  viewport.className = 'portfolio-carousel-viewport';
+
+  const track = document.createElement('div');
+  track.className = 'portfolio-carousel-track';
+
+  const buildCard = (item) => {
+    const card = document.createElement('div');
+    card.className = 'portfolio-item portfolio-slide-card';
+    card.setAttribute('data-category', getPublicNormalizedCategory(item));
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+
+    const displayTitle = getPublicItemName(item).toUpperCase();
+    const normCat = getPublicNormalizedCategory(item);
+    const dept = getPublicDepartment(item);
+    const metaBadge = dept ? `${normCat} • ${dept}` : normCat;
+    card.setAttribute('aria-label', `View details for ${displayTitle}`);
+
+    let imgSrc = item.image || '';
+    if (imgSrc.startsWith('/uploads/') && !imgSrc.includes('.')) {
+      imgSrc = 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600';
+    }
+
+    card.innerHTML = `
+      <div class="portfolio-slide-img-stage">
+        <img src="${sanitizeURL(imgSrc)}" alt="${escapeHTML(displayTitle)}" loading="eager" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600'">
+      </div>
+      <div class="portfolio-slide-caption">
+        <span class="portfolio-cat">${escapeHTML(metaBadge)}</span>
+        <h4 class="portfolio-title-text">${escapeHTML(displayTitle)}</h4>
+        <p class="portfolio-desc">${escapeHTML(item.description || '')}</p>
+      </div>
     `;
 
-    const subGrid = document.createElement('div');
-    subGrid.className = 'portfolio-grid portfolio-group-grid';
-
-    group.items.forEach(item => {
-      const gridItem = document.createElement('div');
-      gridItem.className = 'portfolio-item scroll-reveal';
-      gridItem.setAttribute('data-category', item.category || '');
-      gridItem.setAttribute('role', 'button');
-      gridItem.setAttribute('tabindex', '0');
-      const displayTitle = getPublicItemName(item);
-      const dept = getPublicDepartment(item);
-      const metaBadge = dept ? `${item.category || ''} • ${dept}`.replace(/^\s*•\s*/, '') : (item.category || '');
-      gridItem.setAttribute('aria-label', `View details for ${displayTitle}`);
-
-      // Fallback unsplash image maps for first loads
-      let imgSrc = item.image;
-      if (imgSrc.startsWith('/uploads/') && !imgSrc.includes('.')) {
-        imgSrc = 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600';
-      }
-
-      gridItem.innerHTML = `
-        <div class="portfolio-img-wrapper">
-          <img src="${sanitizeURL(imgSrc)}" alt="${escapeHTML(displayTitle)}" width="600" height="400" loading="lazy" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600'">
-          <div class="portfolio-overlay">
-            <span class="portfolio-cat">${escapeHTML(metaBadge)}</span>
-            <h4 class="portfolio-title-text">${escapeHTML(displayTitle)}</h4>
-            <p class="portfolio-desc">${escapeHTML(item.description)}</p>
-          </div>
-        </div>
-      `;
-
-      gridItem.addEventListener('click', () => {
-        openPortfolioLightbox(item, imgSrc);
-      });
-
-      gridItem.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openPortfolioLightbox(item, imgSrc);
-        }
-      });
-
-      subGrid.appendChild(gridItem);
+    card.addEventListener('click', () => {
+      openPortfolioLightbox(item, imgSrc);
     });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openPortfolioLightbox(item, imgSrc);
+      }
+    });
+    return card;
+  };
 
-    section.appendChild(header);
-    section.appendChild(subGrid);
-    grid.appendChild(section);
+  // Duplicate cards once when 2+ items exist to enable seamless continuous scrolling
+  const shouldLoop = orderedItems.length >= 2;
+  orderedItems.forEach(item => track.appendChild(buildCard(item)));
+  if (shouldLoop) {
+    orderedItems.forEach(item => {
+      const cloneCard = buildCard(item);
+      cloneCard.setAttribute('aria-hidden', 'true');
+      track.appendChild(cloneCard);
+    });
+  }
+
+  viewport.appendChild(track);
+  carouselShell.appendChild(prevBtn);
+  carouselShell.appendChild(viewport);
+  carouselShell.appendChild(nextBtn);
+  showcase.appendChild(carouselShell);
+  grid.appendChild(showcase);
+
+  // Manual arrow controls
+  const scrollStep = 330;
+  prevBtn.addEventListener('click', () => {
+    const half = shouldLoop ? track.scrollWidth / 2 : 0;
+    if (shouldLoop && viewport.scrollLeft <= 10 && half > 0) {
+      viewport.scrollLeft = half;
+    }
+    viewport.scrollBy({ left: -scrollStep, behavior: 'smooth' });
   });
+
+  nextBtn.addEventListener('click', () => {
+    viewport.scrollBy({ left: scrollStep, behavior: 'smooth' });
+  });
+
+  // Pause auto-scroll on hover / touch / focus
+  portfolioScrollPaused = false;
+  const pauseScroll = () => { portfolioScrollPaused = true; };
+  const resumeScroll = () => { portfolioScrollPaused = false; };
+
+  carouselShell.addEventListener('mouseenter', pauseScroll);
+  carouselShell.addEventListener('mouseleave', resumeScroll);
+  carouselShell.addEventListener('touchstart', pauseScroll, { passive: true });
+  carouselShell.addEventListener('touchend', () => {
+    setTimeout(resumeScroll, 2000);
+  }, { passive: true });
+  carouselShell.addEventListener('focusin', pauseScroll);
+  carouselShell.addEventListener('focusout', resumeScroll);
+
+  // Smooth continuous auto-scroll loop
+  if (shouldLoop) {
+    let exactPos = 0;
+    const speedPxPerFrame = 0.85;
+
+    const tick = () => {
+      if (!document.body.contains(viewport)) {
+        stopPortfolioAutoScroll();
+        return;
+      }
+      if (!portfolioScrollPaused && viewport.scrollWidth > viewport.clientWidth) {
+        if (Math.abs(viewport.scrollLeft - exactPos) > 2) {
+          exactPos = viewport.scrollLeft;
+        }
+        exactPos += speedPxPerFrame;
+        const halfWidth = track.scrollWidth / 2;
+        if (halfWidth > 0 && exactPos >= halfWidth) {
+          exactPos -= halfWidth;
+        }
+        viewport.scrollLeft = exactPos;
+      } else {
+        exactPos = viewport.scrollLeft;
+      }
+      portfolioAutoScrollRaf = requestAnimationFrame(tick);
+    };
+    portfolioAutoScrollRaf = requestAnimationFrame(tick);
+  }
 }
 
 // Portfolio Lightbox Modal Logic
@@ -705,9 +891,10 @@ function openPortfolioLightbox(item, imgSrc) {
   
   if (!modal || !item) return;
 
-  const displayTitle = getPublicItemName(item);
+  const displayTitle = getPublicItemName(item).toUpperCase();
+  const normCat = getPublicNormalizedCategory(item);
   const dept = getPublicDepartment(item);
-  const metaBadge = dept ? `${item.category || ''} • ${dept}`.replace(/^\s*•\s*/, '') : (item.category || '');
+  const metaBadge = dept ? `${normCat} • ${dept}` : normCat;
 
   if (imgEl) {
     imgEl.src = sanitizeURL(imgSrc);
@@ -763,36 +950,12 @@ function setupPortfolioLightbox() {
   });
 }
 
-// Real-time grid filters (works with Item Name grouped sections)
+// Real-time category filter (updates grouped scrolling showcase)
 function filterPortfolio(category, idx) {
-  const filterCat = (category || '').toLowerCase();
-  const sections = document.querySelectorAll('.portfolio-item-group-section');
-
-  sections.forEach(section => {
-    const items = section.querySelectorAll('.portfolio-item');
-    let visibleCount = 0;
-
-    items.forEach(item => {
-      const itemCat = (item.getAttribute('data-category') || '').toLowerCase();
-      const isMatch =
-        idx === 0 ||
-        itemCat === filterCat ||
-        (filterCat === 'knit' && itemCat === 'knitwear');
-
-      if (isMatch) {
-        visibleCount++;
-        item.style.display = 'block';
-        setTimeout(() => item.style.opacity = '1', 50);
-      } else {
-        item.style.opacity = '0';
-        setTimeout(() => item.style.display = 'none', 300);
-      }
-    });
-
-    const countEl = section.querySelector('.portfolio-item-group-count');
-    if (countEl) countEl.innerText = visibleCount;
-    section.style.display = visibleCount > 0 ? 'block' : 'none';
-  });
+  activePortfolioCatFilter = idx === 0 ? 'ALL' : (category || 'ALL').trim();
+  activePortfolioCatIdx = idx;
+  activePortfolioItemKeyFilter = 'ALL';
+  renderPortfolioCarouselView();
 }
 
 // Scroll Trigger Animation Engine
