@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="/images/favicon.png?v=20261207d">
   
   <!-- CSS Stylesheet -->
-  <link rel="stylesheet" href="/css/style.css?v=20261207c">
+  <link rel="stylesheet" href="/css/style.css?v=20261207f">
   
   <!-- Chart.js for Mock Analytics -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -889,6 +889,36 @@
         <form id="form-modal-portfolio" class="admin-form-grid" style="grid-template-columns: minmax(0, 1fr);">
           <input type="hidden" id="portfolio-modal-id">
 
+          <!-- Item Name: Automatic Dropdown + Add/Edit/Delete Symbols -->
+          <div class="admin-form-group">
+            <label for="portfolio-modal-item-name">Item Name</label>
+            <div class="dropdown-crud-row">
+              <select id="portfolio-modal-item-name" class="admin-form-select" required>
+                <!-- Dynamically populated options (T-SHIRT, SWEAT SHIRT, TRACK PANT, etc.) -->
+              </select>
+              <div class="dropdown-symbol-actions">
+                <button type="button" class="btn-symbol btn-symbol-add" data-field="itemNames" data-action="add" title="Add Item Name" aria-label="Add Item Name">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+                <button type="button" class="btn-symbol btn-symbol-edit" data-field="itemNames" data-action="edit" title="Edit Selected Item Name" aria-label="Edit Selected Item Name">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                </button>
+                <button type="button" class="btn-symbol btn-symbol-delete" data-field="itemNames" data-action="delete" title="Delete Selected Item Name" aria-label="Delete Selected Item Name">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                </button>
+              </div>
+            </div>
+            <div class="dropdown-inline-editor" id="inline-editor-itemNames" style="display: none;">
+              <input type="text" class="admin-form-control inline-editor-input" placeholder="Enter item name (e.g. T-SHIRT, SWEAT SHIRT, TRACK PANT)...">
+              <button type="button" class="btn-symbol btn-symbol-confirm" title="Save" aria-label="Save">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </button>
+              <button type="button" class="btn-symbol btn-symbol-cancel" title="Cancel" aria-label="Cancel">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              </button>
+            </div>
+          </div>
+
           <!-- Department: Automatic Dropdown + Add/Edit/Delete Symbols -->
           <div class="admin-form-group">
             <label for="portfolio-modal-title">Department</label>
@@ -1125,6 +1155,6 @@
   <div id="toast-message" class="toast-msg">Database Saved Successfully!</div>
 
   <!-- Admin Controller -->
-  <script src="/js/admin.js?v=20261207e"></script>
+  <script src="/js/admin.js?v=20261207f"></script>
 </body>
 </html>

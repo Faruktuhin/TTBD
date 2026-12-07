@@ -582,20 +582,81 @@ function renderPageContent() {
   applyFavicon();
 }
 
-// Portfolio Grid Renderer
+function normalizePublicItemKey(name) {
+  return (name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function getPublicItemName(item) {
+  if (item && item.itemName && item.itemName.trim()) {
+    return item.itemName.trim();
+  }
+  const rawTitle = (item && item.title ? item.title : '').trim();
+  const stripped = rawTitle.replace(/^(men['’]?\s*s|mens|ladies|lady|women['’]?\s*s|womens|kid['’]?\s*s|kids)\s+/i, '').trim();
+  return stripped || rawTitle || 'General Item';
+}
+
+function getPublicDepartment(item) {
+  if (item && item.department && item.department.trim()) {
+    return item.department.trim();
+  }
+  const combined = `${item.title || ''} ${item.category || ''}`;
+  if (/\b(kid['’\s]?s?|child(ren)?|baby|infant|toddler|junior)\b/i.test(combined)) return 'KID’S';
+  if (/\b(lad(y|ies)|wom[ae]n['’\s]?s?|female|girl['’\s]?s?)\b/i.test(combined)) return 'LADIES';
+  if (/\b(m[ae]n['’\s]?s?|male|boy['’\s]?s?|gents?)\b/i.test(combined)) return 'MEN’S';
+  return '';
+}
+
+// Portfolio Grid Renderer (automatically grouped by Item Name)
 function renderPortfolioGrid(items) {
   const grid = document.getElementById('portfolio-grid');
   grid.innerHTML = '';
-  
-  if (items) {
-    items.forEach(item => {
+
+  if (!items || items.length === 0) return;
+
+  // Group items by normalized Item Name (e.g., all T-SHIRT together, then SWEAT SHIRT together)
+  const groupMap = new Map();
+  items.forEach(item => {
+    const itemName = getPublicItemName(item);
+    const key = normalizePublicItemKey(itemName) || 'general item';
+    if (!groupMap.has(key)) {
+      groupMap.set(key, { label: itemName.toUpperCase(), items: [] });
+    }
+    groupMap.get(key).items.push(item);
+  });
+
+  const sortedGroups = Array.from(groupMap.values()).sort((a, b) =>
+    a.label.localeCompare(b.label)
+  );
+
+  sortedGroups.forEach(group => {
+    const section = document.createElement('div');
+    section.className = 'portfolio-item-group-section';
+
+    const header = document.createElement('div');
+    header.className = 'portfolio-item-group-header';
+    header.innerHTML = `
+      <h3 class="portfolio-item-group-title">${escapeHTML(group.label)}</h3>
+      <span class="portfolio-item-group-count">${group.items.length}</span>
+    `;
+
+    const subGrid = document.createElement('div');
+    subGrid.className = 'portfolio-grid portfolio-group-grid';
+
+    group.items.forEach(item => {
       const gridItem = document.createElement('div');
       gridItem.className = 'portfolio-item scroll-reveal';
-      gridItem.setAttribute('data-category', item.category);
+      gridItem.setAttribute('data-category', item.category || '');
       gridItem.setAttribute('role', 'button');
       gridItem.setAttribute('tabindex', '0');
-      gridItem.setAttribute('aria-label', `View details for ${item.title}`);
-      
+      const displayTitle = getPublicItemName(item);
+      const dept = getPublicDepartment(item);
+      const metaBadge = dept ? `${item.category || ''} • ${dept}`.replace(/^\s*•\s*/, '') : (item.category || '');
+      gridItem.setAttribute('aria-label', `View details for ${displayTitle}`);
+
       // Fallback unsplash image maps for first loads
       let imgSrc = item.image;
       if (imgSrc.startsWith('/uploads/') && !imgSrc.includes('.')) {
@@ -604,10 +665,10 @@ function renderPortfolioGrid(items) {
 
       gridItem.innerHTML = `
         <div class="portfolio-img-wrapper">
-          <img src="${sanitizeURL(imgSrc)}" alt="${escapeHTML(item.title)}" width="600" height="400" loading="lazy" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600'">
+          <img src="${sanitizeURL(imgSrc)}" alt="${escapeHTML(displayTitle)}" width="600" height="400" loading="lazy" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=600'">
           <div class="portfolio-overlay">
-            <span class="portfolio-cat">${escapeHTML(item.category)}</span>
-            <h4 class="portfolio-title-text">${escapeHTML(item.title)}</h4>
+            <span class="portfolio-cat">${escapeHTML(metaBadge)}</span>
+            <h4 class="portfolio-title-text">${escapeHTML(displayTitle)}</h4>
             <p class="portfolio-desc">${escapeHTML(item.description)}</p>
           </div>
         </div>
@@ -624,9 +685,13 @@ function renderPortfolioGrid(items) {
         }
       });
 
-      grid.appendChild(gridItem);
+      subGrid.appendChild(gridItem);
     });
-  }
+
+    section.appendChild(header);
+    section.appendChild(subGrid);
+    grid.appendChild(section);
+  });
 }
 
 // Portfolio Lightbox Modal Logic
@@ -640,12 +705,16 @@ function openPortfolioLightbox(item, imgSrc) {
   
   if (!modal || !item) return;
 
+  const displayTitle = getPublicItemName(item);
+  const dept = getPublicDepartment(item);
+  const metaBadge = dept ? `${item.category || ''} • ${dept}`.replace(/^\s*•\s*/, '') : (item.category || '');
+
   if (imgEl) {
     imgEl.src = sanitizeURL(imgSrc);
-    imgEl.alt = item.title || 'Product Preview';
+    imgEl.alt = displayTitle || 'Product Preview';
   }
-  if (catEl) catEl.innerText = item.category || '';
-  if (titleEl) titleEl.innerText = item.title || '';
+  if (catEl) catEl.innerText = metaBadge;
+  if (titleEl) titleEl.innerText = displayTitle;
   if (descEl) descEl.innerText = item.description || '';
 
   if (inquireBtn) {
@@ -657,7 +726,7 @@ function openPortfolioLightbox(item, imgSrc) {
       }
       const subjectInput = document.getElementById('form-subject');
       if (subjectInput) {
-        subjectInput.value = `Inquiry: ${item.title} (${item.category})`;
+        subjectInput.value = `Inquiry: ${displayTitle} (${metaBadge})`;
       }
       const messageInput = document.getElementById('form-message');
       if (messageInput) {
@@ -694,21 +763,35 @@ function setupPortfolioLightbox() {
   });
 }
 
-// Real-time grid filters
+// Real-time grid filters (works with Item Name grouped sections)
 function filterPortfolio(category, idx) {
-  const items = document.querySelectorAll('.portfolio-item');
-  items.forEach(item => {
-    const itemCat = item.getAttribute('data-category').toLowerCase();
-    const filterCat = category.toLowerCase();
-    
-    // Match index 0 ("All" equivalent), or exact match
-    if (idx === 0 || itemCat === filterCat) {
-      item.style.display = 'block';
-      setTimeout(() => item.style.opacity = '1', 50);
-    } else {
-      item.style.opacity = '0';
-      setTimeout(() => item.style.display = 'none', 300);
-    }
+  const filterCat = (category || '').toLowerCase();
+  const sections = document.querySelectorAll('.portfolio-item-group-section');
+
+  sections.forEach(section => {
+    const items = section.querySelectorAll('.portfolio-item');
+    let visibleCount = 0;
+
+    items.forEach(item => {
+      const itemCat = (item.getAttribute('data-category') || '').toLowerCase();
+      const isMatch =
+        idx === 0 ||
+        itemCat === filterCat ||
+        (filterCat === 'knit' && itemCat === 'knitwear');
+
+      if (isMatch) {
+        visibleCount++;
+        item.style.display = 'block';
+        setTimeout(() => item.style.opacity = '1', 50);
+      } else {
+        item.style.opacity = '0';
+        setTimeout(() => item.style.display = 'none', 300);
+      }
+    });
+
+    const countEl = section.querySelector('.portfolio-item-group-count');
+    if (countEl) countEl.innerText = visibleCount;
+    section.style.display = visibleCount > 0 ? 'block' : 'none';
   });
 }
 

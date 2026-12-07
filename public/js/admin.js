@@ -411,8 +411,9 @@ function synchronizeLanguageIndependentFields(cmsData, sourceLang) {
         const tgtP = target.portfolio.find(p => p.id === srcP.id) || {};
         newTargetPortfolio.push({
           id: srcP.id,
-          title: srcP.department || tgtP.title || srcP.title,
-          department: srcP.department || tgtP.department || srcP.title,
+          title: srcP.itemName || srcP.title || tgtP.title,
+          itemName: srcP.itemName || tgtP.itemName || srcP.title,
+          department: srcP.department || tgtP.department || '',
           category: srcP.category,
           description: tgtP.description || srcP.description,
           image: srcP.image,
@@ -938,6 +939,19 @@ const CORE_PORTFOLIO_CATEGORIES = ['KNIT', 'WOVEN', 'SWEATER'];
 const CORE_PORTFOLIO_DEPARTMENTS = ['MEN’S', 'LADIES', 'KID’S'];
 
 const DEFAULT_PORTFOLIO_DROPDOWNS = {
+  itemNames: [
+    'T-SHIRT',
+    'SWEAT SHIRT',
+    'HOODY',
+    'FLEECE JACKET',
+    'TRACK PANT',
+    'POLO SHIRT',
+    'TROUSERS',
+    'OVERCOAT',
+    'SHIRT',
+    'SWEATER',
+    'DRESS'
+  ],
   departments: ['MEN’S', 'LADIES', 'KID’S'],
   categories: ['KNIT', 'WOVEN', 'SWEATER'],
   specifications: [
@@ -949,6 +963,33 @@ const DEFAULT_PORTFOLIO_DROPDOWNS = {
     '100% Merino Wool Knit, 12GG'
   ]
 };
+
+function normalizeItemGroupKey(name) {
+  return (name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function stripDepartmentPrefix(raw) {
+  return (raw || '')
+    .trim()
+    .replace(/^(men['’]?\s*s|mens|ladies|lady|women['’]?\s*s|womens|kid['’]?\s*s|kids)\s+/i, '')
+    .trim();
+}
+
+function resolveProductItemName(port) {
+  if (port.itemName && port.itemName.trim()) {
+    return port.itemName.trim();
+  }
+  const rawTitle = (port.title || '').trim();
+  if (rawTitle && !isLegacyDepartmentLabel(rawTitle)) {
+    const stripped = stripDepartmentPrefix(rawTitle);
+    return stripped || rawTitle;
+  }
+  return 'GENERAL ITEM';
+}
 
 function normalizePortfolioCategory(cat) {
   const raw = (cat || '').trim();
@@ -1010,6 +1051,7 @@ function dedupeStrings(arr) {
 function ensurePortfolioDropdownOptions() {
   if (!cmsData) {
     return {
+      itemNames: [...DEFAULT_PORTFOLIO_DROPDOWNS.itemNames],
       departments: [...CORE_PORTFOLIO_DEPARTMENTS],
       categories: [...CORE_PORTFOLIO_CATEGORIES],
       specifications: []
@@ -1019,8 +1061,13 @@ function ensurePortfolioDropdownOptions() {
   const langBlock = (cmsData.content && cmsData.content[curLang]) || {};
   const portfolioList = langBlock.portfolio || [];
 
+  const existingItemNames = portfolioList
+    .map(p => resolveProductItemName(p))
+    .filter(n => n && n !== 'GENERAL ITEM');
+
   if (!cmsData.portfolioDropdownOptions || typeof cmsData.portfolioDropdownOptions !== 'object') {
     cmsData.portfolioDropdownOptions = {
+      itemNames: dedupeStrings([...existingItemNames, ...DEFAULT_PORTFOLIO_DROPDOWNS.itemNames]),
       departments: [...CORE_PORTFOLIO_DEPARTMENTS],
       categories: [...CORE_PORTFOLIO_CATEGORIES],
       specifications: dedupeStrings([
@@ -1031,6 +1078,13 @@ function ensurePortfolioDropdownOptions() {
   }
 
   const opts = cmsData.portfolioDropdownOptions;
+
+  // Ensure Item Name options
+  if (!Array.isArray(opts.itemNames) || opts.itemNames.length === 0) {
+    opts.itemNames = dedupeStrings([...existingItemNames, ...DEFAULT_PORTFOLIO_DROPDOWNS.itemNames]);
+  } else {
+    opts.itemNames = dedupeStrings([...opts.itemNames, ...existingItemNames]);
+  }
 
   // Ensure Department options (MEN’S, LADIES, KID’S)
   if (!Array.isArray(opts.departments) || opts.departments.length === 0) {
@@ -1197,12 +1251,16 @@ function renderPortfolioCRUDList() {
   const renderProductRow = (port) => {
     const item = document.createElement('div');
     item.className = 'crud-item';
-    const deptLabel = port.department || port.title || resolveProductDepartment(port);
+    const itemNameLabel = resolveProductItemName(port);
+    const deptLabel = resolveProductDepartment(port);
     item.innerHTML = `
       <div class="crud-info">
-        <img class="crud-thumb" src="${port.image}" alt="${escapeHTML(deptLabel)}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
+        <img class="crud-thumb" src="${port.image}" alt="${escapeHTML(itemNameLabel)}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';">
         <div class="crud-details">
-          <h4>${escapeHTML(deptLabel)}</h4>
+          <div class="crud-title-row">
+            <h4>${escapeHTML(itemNameLabel)}</h4>
+            <span class="portfolio-dept-pill">${escapeHTML(deptLabel)}</span>
+          </div>
           <p>${escapeHTML(port.description)}</p>
         </div>
       </div>
@@ -1248,7 +1306,53 @@ function renderPortfolioCRUDList() {
     if (items.length === 0) {
       itemsWrap.innerHTML = `<div class="portfolio-category-empty">No products under ${escapeHTML(categoryName)} yet.</div>`;
     } else {
-      items.forEach(port => itemsWrap.appendChild(renderProductRow(port)));
+      // Automatically sub-group products by Item Name (e.g., all T-SHIRT together, then SWEAT SHIRT together)
+      const itemGroups = new Map();
+      items.forEach(port => {
+        const displayLabel = resolveProductItemName(port);
+        const key = normalizeItemGroupKey(displayLabel) || 'general item';
+        if (!itemGroups.has(key)) {
+          itemGroups.set(key, { label: displayLabel.toUpperCase(), products: [] });
+        }
+        itemGroups.get(key).products.push(port);
+      });
+
+      const sortedItemGroups = Array.from(itemGroups.values()).sort((a, b) =>
+        a.label.localeCompare(b.label)
+      );
+
+      sortedItemGroups.forEach(subGroup => {
+        const subGroupEl = document.createElement('div');
+        subGroupEl.className = 'portfolio-item-subgroup';
+
+        const subHeader = document.createElement('div');
+        subHeader.className = 'portfolio-item-subgroup-header';
+        subHeader.innerHTML = `
+          <div class="portfolio-item-subgroup-left">
+            <span class="portfolio-item-subgroup-title">${escapeHTML(subGroup.label)}</span>
+            <span class="portfolio-item-subgroup-count">${subGroup.products.length}</span>
+          </div>
+        `;
+
+        if (allowQuickAdd) {
+          const addSameItemBtn = document.createElement('button');
+          addSameItemBtn.type = 'button';
+          addSameItemBtn.className = 'btn-symbol btn-symbol-add btn-symbol-xs';
+          addSameItemBtn.title = `Add another ${subGroup.label} in ${categoryName}`;
+          addSameItemBtn.setAttribute('aria-label', `Add another ${subGroup.label} in ${categoryName}`);
+          addSameItemBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`;
+          addSameItemBtn.onclick = () => openPortfolioModal(null, categoryName, subGroup.label);
+          subHeader.appendChild(addSameItemBtn);
+        }
+
+        const subList = document.createElement('div');
+        subList.className = 'portfolio-item-subgroup-list';
+        subGroup.products.forEach(port => subList.appendChild(renderProductRow(port)));
+
+        subGroupEl.appendChild(subHeader);
+        subGroupEl.appendChild(subList);
+        itemsWrap.appendChild(subGroupEl);
+      });
     }
 
     groupEl.appendChild(headerEl);
@@ -1568,6 +1672,7 @@ window.deleteService = function(id) {
 
 // Portfolio Managed Dropdown Helpers
 const PORTFOLIO_FIELD_SELECT_MAP = {
+  itemNames: 'portfolio-modal-item-name',
   departments: 'portfolio-modal-title',
   categories: 'portfolio-modal-cat',
   specifications: 'portfolio-modal-desc'
@@ -1626,6 +1731,7 @@ function setupPortfolioDropdownSymbolActions() {
   if (!modal || modal.dataset.symbolActionsBound) return;
   modal.dataset.symbolActionsBound = 'true';
 
+  const itemNameSelect = document.getElementById('portfolio-modal-item-name');
   const catSelect = document.getElementById('portfolio-modal-cat');
   const descSelect = document.getElementById('portfolio-modal-desc');
 
@@ -1637,7 +1743,8 @@ function setupPortfolioDropdownSymbolActions() {
 
   const tryAutoSelectCategory = () => {
     if (portfolioCategoryManuallyChosen) return;
-    const detected = detectCategoryFromText(descSelect ? descSelect.value : '');
+    const combined = `${itemNameSelect ? itemNameSelect.value : ''} ${descSelect ? descSelect.value : ''}`;
+    const detected = detectCategoryFromText(combined);
     if (detected && catSelect) {
       const opts = ensurePortfolioDropdownOptions().categories;
       const matched = opts.find(c => c.toLowerCase() === detected.toLowerCase());
@@ -1645,6 +1752,7 @@ function setupPortfolioDropdownSymbolActions() {
     }
   };
 
+  if (itemNameSelect) itemNameSelect.addEventListener('change', tryAutoSelectCategory);
   if (descSelect) descSelect.addEventListener('change', tryAutoSelectCategory);
 
   // Wire Add / Edit / Delete symbol buttons
@@ -1692,6 +1800,10 @@ function setupPortfolioDropdownSymbolActions() {
         }
         if (fieldKey === 'departments' && opts.departments.length <= 1) {
           showToast('At least one department must remain.', true);
+          return;
+        }
+        if (fieldKey === 'itemNames' && opts.itemNames.length <= 1) {
+          showToast('At least one item name must remain.', true);
           return;
         }
         if (!confirm(`Delete "${currentVal}" from the dropdown list?`)) return;
@@ -1745,7 +1857,7 @@ function setupPortfolioDropdownSymbolActions() {
           syncPortfolioCategoriesToInput();
           renderPortfolioCRUDList();
           portfolioCategoryManuallyChosen = true;
-        } else if (fieldKey === 'specifications') {
+        } else if (fieldKey === 'itemNames' || fieldKey === 'specifications') {
           tryAutoSelectCategory();
         }
         showToast(`Added "${newVal}" to dropdown.`);
@@ -1758,7 +1870,7 @@ function setupPortfolioDropdownSymbolActions() {
         }
         opts[fieldKey] = dedupeStrings(list);
 
-        // If a category was renamed, update any products currently in that category
+        // If a category or itemName was renamed, update matching products so groups stay consistent
         if (fieldKey === 'categories' && originalValue && originalValue.toLowerCase() !== newVal.toLowerCase()) {
           const curPortfolio = cmsData.content[editingLang].portfolio || [];
           curPortfolio.forEach(p => {
@@ -1767,6 +1879,15 @@ function setupPortfolioDropdownSymbolActions() {
             }
           });
           syncPortfolioCategoriesToInput();
+          renderPortfolioCRUDList();
+        } else if (fieldKey === 'itemNames' && originalValue && originalValue.toLowerCase() !== newVal.toLowerCase()) {
+          const curPortfolio = cmsData.content[editingLang].portfolio || [];
+          curPortfolio.forEach(p => {
+            if (normalizeItemGroupKey(resolveProductItemName(p)) === normalizeItemGroupKey(originalValue)) {
+              p.itemName = newVal;
+              p.title = newVal;
+            }
+          });
           renderPortfolioCRUDList();
         }
 
@@ -1793,7 +1914,7 @@ function setupPortfolioDropdownSymbolActions() {
 }
 
 // Portfolio CRUD Modals
-function openPortfolioModal(item = null, presetCategory = null) {
+function openPortfolioModal(item = null, presetCategory = null, presetItemName = null) {
   const modal = document.getElementById('modal-portfolio');
   const curLang = editingLang;
 
@@ -1801,6 +1922,9 @@ function openPortfolioModal(item = null, presetCategory = null) {
   hideAllPortfolioInlineEditors();
 
   const opts = ensurePortfolioDropdownOptions();
+  const initialItemName = item
+    ? resolveProductItemName(item)
+    : (presetItemName || opts.itemNames[0] || 'T-SHIRT');
   const initialCategory = item
     ? resolveProductCategory(item, opts.categories)
     : (presetCategory || opts.categories[0] || 'KNIT');
@@ -1811,6 +1935,7 @@ function openPortfolioModal(item = null, presetCategory = null) {
 
   portfolioCategoryManuallyChosen = Boolean(item || presetCategory);
 
+  populatePortfolioFieldDropdown('itemNames', initialItemName);
   populatePortfolioFieldDropdown('departments', initialDepartment);
   populatePortfolioFieldDropdown('categories', safeInitialCategory);
   populatePortfolioFieldDropdown('specifications', item ? item.description : '');
@@ -1831,24 +1956,26 @@ function openPortfolioModal(item = null, presetCategory = null) {
 
   document.getElementById('btn-submit-portfolio-modal').onclick = () => {
     const id = document.getElementById('portfolio-modal-id').value;
+    const itemName = (document.getElementById('portfolio-modal-item-name').value || '').trim();
     const department = normalizePortfolioDepartment(document.getElementById('portfolio-modal-title').value);
     const category = normalizePortfolioCategory(document.getElementById('portfolio-modal-cat').value);
     const description = document.getElementById('portfolio-modal-desc').value;
     const image = document.getElementById('portfolio-modal-url').value || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2364748B%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z%22/></svg>';
 
-    if (!department || !description || !category) return showToast('All fields are required', true);
+    if (!itemName || !department || !description || !category) return showToast('All fields are required', true);
 
     const pList = cmsData.content[curLang].portfolio;
 
     if (id) {
       const index = pList.findIndex(p => p.id === id);
       if (index > -1) {
-        pList[index] = { id, title: department, department, category, description, image, link: '#' };
+        pList[index] = { id, title: itemName, itemName, department, category, description, image, link: '#' };
       }
     } else {
       pList.push({
         id: 'p_' + Date.now(),
-        title: department,
+        title: itemName,
+        itemName,
         department,
         category,
         description,
@@ -1861,7 +1988,7 @@ function openPortfolioModal(item = null, presetCategory = null) {
     closeModal('modal-portfolio');
     renderPortfolioCRUDList();
     isDirty = true;
-    showToast(`Product (${department}) placed under ${category}. Remember to Save All Changes.`);
+    showToast(`${itemName} (${department}) grouped under ${category}. Remember to Save All Changes.`);
   };
 }
 

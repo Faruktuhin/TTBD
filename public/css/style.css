@@ -2506,6 +2506,129 @@ body.theme-tech #header-logo-img,
   border-radius: 6px;
 }
 
+/* =========================================
+   ADMIN ITEM-NAME SUBGROUPS & PUBLIC GROUPED GALLERY
+   ========================================= */
+.portfolio-item-subgroup {
+  background-color: rgba(15, 23, 42, 0.55);
+  border: 1px solid #263449;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.portfolio-item-subgroup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.9rem;
+  background-color: rgba(30, 41, 59, 0.7);
+  border-bottom: 1px solid #263449;
+}
+
+.portfolio-item-subgroup-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.portfolio-item-subgroup-title {
+  color: #E2E8F0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.portfolio-item-subgroup-count {
+  background-color: rgba(148, 163, 184, 0.16);
+  color: #CBD5E1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+
+.portfolio-item-subgroup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+}
+
+.crud-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.crud-title-row h4 {
+  margin-bottom: 0;
+}
+
+.portfolio-dept-pill {
+  background-color: rgba(56, 189, 248, 0.12);
+  color: #7DD3FC;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+
+.btn-symbol-xs {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+
+/* Public Website: Grouped Item Name Sections inside #portfolio-grid */
+.portfolio-item-group-section {
+  grid-column: 1 / -1;
+  margin-bottom: 1.5rem;
+}
+
+.portfolio-item-group-section:last-child {
+  margin-bottom: 0;
+}
+
+.portfolio-item-group-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.portfolio-item-group-title {
+  font-family: var(--font-heading);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin: 0;
+  color: var(--primary);
+}
+
+body.theme-tech .portfolio-item-group-title {
+  color: #F8FAFC;
+}
+
+.portfolio-item-group-count {
+  background-color: rgba(56, 189, 248, 0.15);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+
+
 
 
 
